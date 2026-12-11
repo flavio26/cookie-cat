@@ -25,7 +25,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.goto(f'http://127.0.0.1:{srv.server_address[1]}/index.html')
     pg.wait_for_function('!!window.__cookie'); pg.click('#btnNew'); pg.wait_for_timeout(500)
-    pg.evaluate('window.__cookie.startMission(5)'); skip_to(pg, 'collect')
+    pg.evaluate('window.__cookie.startMission(window.__cookie.missionIndex("bufanda"))'); skip_to(pg, 'collect')
     # 1) escalada con física real
     pg.evaluate('window.__cookie.teleport(42.5,-54.5)')
     route = [(46.2, -54.5, 1.1), (48.3, -54.5, 2.2), (50.75, -54.5, 3.3), (54, -54.5, 4.4), (58, -58, 4.4)]
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     assert s['step'] != 'collect', 'no ha cogido la bufanda'
     pg.screenshot(path=str(OUT / 'mech-roof.png'))
     # 2) Bruto persigue y pilla
-    pg.evaluate('window.__cookie.teleport(0,40)'); pg.evaluate('window.__cookie.startMission(5)'); skip_to(pg, 'collect')
+    pg.evaluate('window.__cookie.teleport(0,40)'); pg.evaluate('window.__cookie.startMission(window.__cookie.missionIndex("bufanda"))'); skip_to(pg, 'collect')
     pg.evaluate('window.__cookie.teleport(33,-26)')
     caught = False
     for _ in range(80):

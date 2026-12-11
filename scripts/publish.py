@@ -22,7 +22,7 @@ apk = ROOT/f'dist/Cookie-{VERSION}.apk'
 sums = ROOT/'dist/SHA256SUMS.txt'
 assert hashlib.sha256(apk.read_bytes()).hexdigest() == sums.read_text().split()[0]
 paths = [ROOT/'README.md', ROOT/'.gitignore'] + sorted((ROOT/'app/src/main').rglob('*'))
-paths += sorted((ROOT/'scripts').glob('*.py')) + sorted((ROOT/'tests').glob('*.py'))
+paths += sorted((ROOT/'scripts').glob('*.py')) + sorted((ROOT/'tests').rglob('*.py')) + sorted((ROOT/'tests').rglob('*.java'))
 paths = [p for p in paths if p.is_file()]
 for p in paths:
     assert p.suffix.lower() not in ('.jks', '.key', '.pem', '.keystore', '.png', '.log'), p
@@ -43,9 +43,12 @@ newtree = api(f'repos/{REPO}/git/trees', {'base_tree': base, 'tree': tree})
 commit = api(f'repos/{REPO}/git/commits', {'message': f'Cookie {VERSION}: juego 3D de mundo abierto para Android',
     'tree': newtree['sha'], 'parents': [parent]})
 api(f'repos/{REPO}/git/refs/heads/{branch}', {'sha': commit['sha'], 'force': False}, method='PATCH')
-notes = (f'Cookie {VERSION}. Android 8.0 o superior. Sin conexión, sin anuncios y sin permisos.\n\n'
-         'La historia de Cookie, un gato naranja abandonado que recorre la ciudad, hace amigos, pierde a uno '
-         'y al final encuentra una familia. 9 misiones, 40 peces para recoger y guardado automático.\n\n'
+notes = (f'Cookie {VERSION}. Android 8.0 o superior. Sin anuncios; solo usa Internet para buscar actualizaciones.\n\n'
+         'Novedades:\n'
+         '- 4 misiones nuevas (13 en total): Doña Carmen y su gaviota, el ladrón del mercado, un hogar para Bruto y un epílogo bajo las estrellas.\n'
+         '- Gráficos más realistas: adoquín, baldosas, asfalto, césped con hierba que se mueve con el viento, fachadas de ladrillo y un Cookie atigrado con pelaje nuevo.\n'
+         '- Actualización automática: a partir de esta versión el juego avisa cuando hay una nueva y la instala con un toque.\n'
+         '- Tu partida de la 1.0.0 se conserva.\n\n'
          'APK firmada; puedes comprobarla con SHA256SUMS.txt.')
 if gh('api', f'repos/{REPO}/releases/tags/{TAG}', ok=True): sys.exit(f'STOP: release {TAG} already exists; bump versionName')
 api(f'repos/{REPO}/releases', {'tag_name': TAG, 'target_commitish': commit['sha'], 'name': f'Cookie {VERSION}',

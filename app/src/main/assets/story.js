@@ -11,6 +11,8 @@ export const SPEAKERS = {
   papa:   { name: 'Papá de Lucía', face: '👨', color: '#3d5a80' },
   bruto:  { name: 'Bruto',     face: '🐶', color: '#8d5524' },
   pesc:   { name: 'Pescadero', face: '🧔', color: '#2a9d8f' },
+  abuela: { name: 'Doña Carmen', face: '👵', color: '#9b5de5' },
+  gaviota:{ name: 'Gaviota',   face: '🐦', color: '#90a4ae' },
 };
 
 // Posiciones clave del mapa (x, z)
@@ -27,10 +29,12 @@ export const P = {
   yard:    [30, -30],
   shed:    [58, -58],
   house:   [105, -95],
+  carmen:  [-38, 64],
+  pond:    [-48, -22],
 };
 
 export const MISSIONS = [
-  { title: 'Prólogo: La caja bajo la lluvia', mood: 'sad', steps: [
+  { id: 'prologo', title: 'Prólogo: La caja bajo la lluvia', mood: 'sad', steps: [
     { type: 'env', time: 'storm', rain: true },
     { type: 'place', npcs: {} },
     { type: 'cat', pos: P.start },
@@ -55,7 +59,7 @@ export const MISSIONS = [
     ]},
   ]},
 
-  { title: 'Capítulo 1: Barriga vacía', mood: 'joy', steps: [
+  { id: 'barriga', title: 'Capítulo 1: Barriga vacía', mood: 'joy', steps: [
     { type: 'env', time: 'day', rain: false },
     { type: 'place', npcs: { pesc: P.fishman, bigotes: [48, 38] } },
     { type: 'chapter', title: 'Capítulo 1', sub: 'Barriga vacía' },
@@ -74,7 +78,7 @@ export const MISSIONS = [
     ]},
   ]},
 
-  { title: 'Capítulo 2: El viejo Bigotes', mood: 'joy', steps: [
+  { id: 'bigotes', title: 'Capítulo 2: El viejo Bigotes', mood: 'joy', steps: [
     { type: 'env', time: 'day', rain: false },
     { type: 'place', npcs: { pesc: P.fishman, bigotes: [42, 36] } },
     { type: 'chapter', title: 'Capítulo 2', sub: 'El viejo Bigotes' },
@@ -91,10 +95,37 @@ export const MISSIONS = [
     ]},
   ]},
 
-  { title: 'Capítulo 3: Lágrimas de Luna', mood: 'joy', steps: [
+  { id: 'carmen', title: 'Capítulo 3: Los ovillos de Doña Carmen', mood: 'joy', steps: [
+    { type: 'env', time: 'day', rain: false },
+    { type: 'place', npcs: { abuela: P.carmen, bigotes: [-36, 20] } },
+    { type: 'cat', pos: [-38, 18] },
+    { type: 'chapter', title: 'Capítulo 3', sub: 'Los ovillos de Doña Carmen' },
+    { type: 'dialog', lines: [
+      ['bigotes', 'Al fondo del callejón vive Doña Carmen. Siempre deja un platito de leche en la ventana.'],
+      ['bigotes', 'Pero hoy la oigo refunfuñar... Ve a ver qué le pasa. Ser amable abre muchas puertas, chaval.'],
+    ]},
+    { type: 'talk', npc: 'abuela', text: 'Busca a Doña Carmen al fondo del callejón' },
+    { type: 'dialog', lines: [
+      ['abuela', '¡Ay, Dios mío! Se me ha caído la cesta y los ovillos han rodado por todo el callejón...'],
+      ['abuela', 'Y con estas rodillas no puedo agacharme. ¡Y los necesito para la bufanda de mi nieta!'],
+      ['cookie', '¡Miau! (¡Perseguir ovillos es lo que mejor se me da!)'],
+    ]},
+    { type: 'collect', kind: 'yarn', items: [[-43, 44], [-35, 56], [-44, 30], [-37, 9]], text: 'Recoge los ovillos rojos de Doña Carmen' },
+    { type: 'talk', npc: 'abuela', text: 'Lleva los ovillos a Doña Carmen' },
+    { type: 'dialog', lines: [
+      ['abuela', '¡Los cuatro! ¡Y sin enredarlos! Qué gato tan listo y tan educado.'],
+      ['abuela', 'Toma, un platito de leche calentita. Ven cuando quieras, galletita naranja.'],
+      ['abuela', 'Mi nieta tiene que conocerte. Le encantan los gatos... aunque su madre dice que son mucha responsabilidad.'],
+      ['cookie', '(Una nieta... Me pregunto cómo será.)'],
+    ]},
+    { type: 'effect', name: 'hearts' },
+    { type: 'toast', text: 'Doña Carmen te ha dado leche calentita 🥛' },
+  ]},
+
+  { id: 'luna', title: 'Capítulo 4: Lágrimas de Luna', mood: 'joy', steps: [
     { type: 'env', time: 'day', rain: false },
     { type: 'place', npcs: { bigotes: [4, 10], luna: P.lunaSpot, mluna: [-32, -30] } },
-    { type: 'chapter', title: 'Capítulo 3', sub: 'Lágrimas de Luna' },
+    { type: 'chapter', title: 'Capítulo 4', sub: 'Lágrimas de Luna' },
     { type: 'talk', npc: 'luna', text: 'Alguien llora cerca de la fuente... ve a ver' },
     { type: 'dialog', lines: [
       ['luna', 'Snif... snif... He perdido a mi mamá. Estábamos en el parque y vino un coche muy ruidoso...'],
@@ -112,10 +143,10 @@ export const MISSIONS = [
     { type: 'effect', name: 'hearts' },
   ]},
 
-  { title: 'Capítulo 4: La niña del banco', mood: 'joy', steps: [
+  { id: 'banco', title: 'Capítulo 5: La niña del banco', mood: 'joy', steps: [
     { type: 'env', time: 'day', rain: false },
     { type: 'place', npcs: { lucia: P.bench, luna: [-34, -28], mluna: [-32, -30] } },
-    { type: 'chapter', title: 'Capítulo 4', sub: 'La niña del banco' },
+    { type: 'chapter', title: 'Capítulo 5', sub: 'La niña del banco' },
     { type: 'dialog', lines: [
       ['narr', 'En un banco del parque, una niña con bufanda roja dibuja en un cuaderno.'],
     ]},
@@ -131,13 +162,44 @@ export const MISSIONS = [
     { type: 'toast', text: '¡Lucía te ha dado leche! Cookie ronronea feliz 💛' },
   ]},
 
-  { title: 'Capítulo 5: La bufanda roja', mood: 'tense', steps: [
+  { id: 'ladron', title: 'Capítulo 6: ¡Al ladrón!', mood: 'tense', steps: [
+    { type: 'env', time: 'day', rain: false },
+    { type: 'place', npcs: { pesc: P.fishman, gaviota: [38, 24] } },
+    { type: 'cat', pos: [30, 10] },
+    { type: 'chapter', title: 'Capítulo 6', sub: '¡Al ladrón!' },
+    { type: 'talk', npc: 'pesc', text: 'El pescadero te llama desde el mercado' },
+    { type: 'dialog', lines: [
+      ['pesc', '¡Tú! ¡Gato naranja! ¡Me faltan sardinas de la caja! ¡Seguro que has sido tú!'],
+      ['cookie', '¡Miau! (¡Yo no he sido! ¡Te lo prometo!)'],
+      ['pesc', 'Ya decía yo que eras demasiado simpático... ¡Fuera de mi puesto!'],
+      ['cookie', '(Me duele que piense eso de mí... Pero espera... ¿qué es ese pájaro con una sardina en el pico?)'],
+      ['gaviota', '¡Cuac! ¡Cuac cuac!'],
+    ]},
+    { type: 'follow', npc: 'gaviota', path: [[32, 14], [18, 6], [4, -9], [-14, -17], [-30, -20], [-40, -17]], text: 'Sigue a la gaviota ladrona sin perderla de vista' },
+    { type: 'dialog', lines: [
+      ['narr', 'La gaviota tenía su escondite junto al estanque del parque. ¡Allí estaban las sardinas!'],
+      ['gaviota', '¡Cuac! (¡Mis tesoros no!)'],
+    ]},
+    { type: 'collect', kind: 'fishq', items: [[-43, -13], [-52, -14], [-56, -24]], text: 'Recupera las sardinas robadas' },
+    { type: 'place', npcs: { pesc: P.fishman } },
+    { type: 'talk', npc: 'pesc', text: 'Devuelve las sardinas al pescadero' },
+    { type: 'dialog', lines: [
+      ['pesc', '¿Me traes las sardinas? ¿Tú? ... Entonces no fuiste tú. Fue esa gaviota sinvergüenza.'],
+      ['pesc', 'Perdóname, gatito. Te acusé sin pensar. Un gato ladrón se las habría comido, y tú me las has devuelto.'],
+      ['pesc', 'Desde hoy, la primera sardina de la mañana es para ti. ¡Palabra de pescadero!'],
+      ['cookie', '(Qué bien sienta que te crean...)'],
+    ]},
+    { type: 'effect', name: 'hearts' },
+  ]},
+
+  { id: 'bufanda', title: 'Capítulo 7: La bufanda roja', mood: 'tense', steps: [
     { type: 'env', time: 'day', rain: false, wind: true },
     { type: 'place', npcs: { lucia: P.bench, bruto: P.yard } },
-    { type: 'chapter', title: 'Capítulo 5', sub: 'La bufanda roja' },
+    { type: 'chapter', title: 'Capítulo 7', sub: 'La bufanda roja' },
     { type: 'dialog', lines: [
       ['narr', '¡Una ráfaga de viento! La bufanda roja de Lucía sale volando por encima de los árboles...'],
-      ['lucia', '¡Nooo! ¡Mi bufanda! ¡Me la tejió mi abuela!'],
+      ['lucia', '¡Nooo! ¡Mi bufanda! ¡Me la tejió mi abuela Carmen!'],
+      ['cookie', '(¿Doña Carmen? ¡La señora de los ovillos! ¡Esa bufanda la vi nacer!)'],
       ['narr', 'La bufanda ha caído en el tejado del almacén, al noreste. Allí vive Bruto...'],
     ]},
     { type: 'dog', on: true },
@@ -155,10 +217,10 @@ export const MISSIONS = [
     { type: 'effect', name: 'hearts' },
   ]},
 
-  { title: 'Capítulo 6: Adiós, Bigotes', mood: 'sad', steps: [
+  { id: 'adios', title: 'Capítulo 8: Adiós, Bigotes', mood: 'sad', steps: [
     { type: 'env', time: 'sunset', rain: false },
     { type: 'place', npcs: { bigotes: [-54, -49] } },
-    { type: 'chapter', title: 'Capítulo 6', sub: 'Adiós, Bigotes' },
+    { type: 'chapter', title: 'Capítulo 8', sub: 'Adiós, Bigotes' },
     { type: 'dialog', lines: [
       ['narr', 'El sol se esconde. Hace días que nadie ve a Bigotes por la plaza...'],
       ['cookie', 'Bigotes siempre dormía bajo el árbol viejo del parque. Iré a buscarle.'],
@@ -183,10 +245,10 @@ export const MISSIONS = [
     { type: 'place', npcs: {} },
   ]},
 
-  { title: 'Capítulo 7: La tormenta', mood: 'sad', steps: [
+  { id: 'tormenta', title: 'Capítulo 9: La tormenta', mood: 'sad', steps: [
     { type: 'env', time: 'storm', rain: true },
     { type: 'place', npcs: { bruto: P.yard } },
-    { type: 'chapter', title: 'Capítulo 7', sub: 'La tormenta' },
+    { type: 'chapter', title: 'Capítulo 9', sub: 'La tormenta' },
     { type: 'dialog', lines: [
       ['narr', 'Pasaron los días. Lucía no volvió al parque. Y llegó una tormenta enorme.'],
       ['cookie', 'Seguro que se ha olvidado de mí... Como todos.'],
@@ -200,10 +262,10 @@ export const MISSIONS = [
     ]},
   ]},
 
-  { title: 'Capítulo 8: Camino a casa', mood: 'tense', steps: [
+  { id: 'camino', title: 'Capítulo 10: Camino a casa', mood: 'tense', steps: [
     { type: 'env', time: 'storm', rain: true },
     { type: 'place', npcs: { bruto: [79, -72] } },
-    { type: 'chapter', title: 'Capítulo 8', sub: 'Camino a casa' },
+    { type: 'chapter', title: 'Capítulo 10', sub: 'Camino a casa' },
     { type: 'goto', pos: [80, -68], r: 5, text: 'Cruza la ciudad hacia la casa amarilla (cuidado con los coches)' },
     { type: 'dialog', lines: [
       ['bruto', 'Grrr... ¿Otra vez tú, bola de pelo?'],
@@ -233,6 +295,75 @@ export const MISSIONS = [
       ['cookie', '(Bigotes... lo he conseguido. Tengo un hogar.)'],
       ['narr', 'Esa noche, Cookie durmió en un sofá muy blandito, con un cascabel en el cuello y una niña abrazada a él.'],
       ['narr', 'Y en el cielo, una estrella brillaba más que ninguna.'],
+    ]},
+    { type: 'fade' },
+  ]},
+
+  { id: 'bruto_hogar', title: 'Epílogo I: Un hogar para Bruto', mood: 'joy', steps: [
+    { type: 'env', time: 'day', rain: false },
+    { type: 'place', npcs: { lucia: [103, -94], abuela: [107, -94], bruto: P.yard } },
+    { type: 'cat', pos: [105, -91] },
+    { type: 'chapter', title: 'Epílogo I', sub: 'Un hogar para Bruto' },
+    { type: 'dialog', lines: [
+      ['narr', 'Pasaron las semanas. Cookie tenía cama, comida, mimos... y una familia. Pero algo le rondaba la cabeza.'],
+      ['lucia', '¡Cookie, mira quién ha venido! ¡La abuela Carmen!'],
+      ['abuela', '¡Pero si es mi galletita naranja! Así que eras tú el gato de los carteles de Lucía.'],
+      ['abuela', 'Me alegro tanto por ti... Mi casa, en cambio, está muy vacía desde que se fue mi Paco.'],
+      ['cookie', '(Bruto también está solo en ese almacén frío... Él me ayudó a llegar hasta aquí.)'],
+    ]},
+    { type: 'talk', npc: 'bruto', text: 'Ve a visitar a Bruto al patio del almacén' },
+    { type: 'dialog', lines: [
+      ['bruto', '¡Guau! Vaya, vaya, si es el gato con casa. ¿Vienes a presumir?'],
+      ['cookie', 'Vengo a darte las gracias, Bruto. Sin ti no lo habría logrado.'],
+      ['bruto', 'Bah... Oye, ¿sabes guardar un secreto? He perdido mi collar. El que me puso mi niña.'],
+      ['bruto', 'Se me cayó junto al estanque del parque persiguiendo patos. Allí no me dejan entrar.'],
+    ]},
+    { type: 'collect', kind: 'collar', items: [[-42, -26]], text: 'Busca el collar azul de Bruto junto al estanque' },
+    { type: 'talk', npc: 'bruto', text: 'Devuélvele el collar a Bruto' },
+    { type: 'dialog', lines: [
+      ['bruto', '¡Mi collar! Todavía tiene la plaquita... "BRUTO. Si me encuentras, quiéreme".'],
+      ['bruto', 'Ella se mudó lejos y yo me quedé aquí, guardando un almacén que ya no guarda nada.'],
+      ['cookie', 'Bruto, ven conmigo. Conozco a alguien que necesita un amigo tanto como tú.'],
+    ]},
+    { type: 'escort', npc: 'bruto', to: [105, -94], r: 5, msg: '¡Bruto te sigue! Llévale a la casa amarilla 🐶', text: 'Lleva a Bruto a la casa amarilla' },
+    { type: 'place', npcs: { lucia: [103, -94], abuela: [107, -94], bruto: [105.5, -92.5] } },
+    { type: 'dialog', lines: [
+      ['lucia', '¡Abuela, abuela! ¡Cookie ha traído un perro enorme!'],
+      ['abuela', 'Madre mía, qué grandote... Y qué ojos tan tristes. Ven aquí, bonito.'],
+      ['bruto', '...¿Guau?'],
+      ['abuela', '"Si me encuentras, quiéreme"... Pues te he encontrado. ¿Quieres venirte a casa conmigo, Bruto?'],
+      ['bruto', '¡GUAU! ¡GUAU GUAU! (¡Sí! ¡Sí, por favor!)'],
+      ['cookie', '(Ahora Bruto también tiene a alguien que le diga "ese es mi perro".)'],
+    ]},
+    { type: 'effect', name: 'confetti' },
+  ]},
+
+  { id: 'estrella', title: 'Epílogo II: La estrella de Bigotes', mood: 'joy', steps: [
+    { type: 'env', time: 'sunset', rain: false },
+    { type: 'place', npcs: { lucia: [-30, -40], bruto: [-27.5, -38], luna: [-32.5, -36.5], mluna: [-34, -38] } },
+    { type: 'cat', pos: [-30, -35] },
+    { type: 'chapter', title: 'Epílogo II', sub: 'La estrella de Bigotes' },
+    { type: 'dialog', lines: [
+      ['narr', 'Una tarde, Lucía llevó a Cookie al parque. Bruto vino también, con su collar azul.'],
+      ['luna', '¡Cookie! ¡Mira cuánto he crecido! ¡Ya salto más alto que tú!'],
+      ['cookie', 'Luna... Hoy quiero hacer algo por un viejo amigo.'],
+      ['lucia', 'Bigotes, ¿verdad? El gato gris del cascabel. Le llevaremos flores al árbol viejo.'],
+    ]},
+    { type: 'collect', kind: 'flower', items: [[-40, -45], [-22, -58], [-62, -38]], text: 'Recoge 3 flores en el parque' },
+    { type: 'env', time: 'night', rain: false },
+    { type: 'goto', pos: [-55, -51.5], r: 3, text: 'Lleva las flores al árbol viejo' },
+    { type: 'place', npcs: { lucia: [-52.5, -50], bruto: [-57.5, -50], luna: [-55, -49], mluna: [-53.5, -48.5] } },
+    { type: 'dialog', lines: [
+      ['narr', 'Cookie dejó las flores bajo el árbol, justo donde Bigotes se había quedado dormido.'],
+      ['cookie', 'Bigotes... Cumplí mi promesa. Tengo un hogar. Y Bruto también. Y Luna está con su mamá.'],
+      ['cookie', 'Tenías razón: en la calle nadie está solo si no quiere.'],
+      ['bruto', 'Snif... No estoy llorando, eh. Es el polen.'],
+    ]},
+    { type: 'effect', name: 'star' },
+    { type: 'dialog', lines: [
+      ['lucia', '¡Mira, Cookie! ¡Esa estrella está parpadeando! ¡Te está saludando!'],
+      ['narr', 'Y Cookie, el gato naranja que un día durmió en una caja bajo la lluvia, ronroneó mirando al cielo.'],
+      ['narr', 'FIN. Gracias por jugar 🧡'],
     ]},
     { type: 'end' },
   ]},

@@ -2,6 +2,7 @@ import * as THREE from './three.module.min.js';
 import { buildWorld, makeCat, makeDog, makeHuman, makePigeon, makeFish, makeCar, animate, mat, rng } from './world.js';
 import { MISSIONS, SPEAKERS, P } from './story.js';
 import { Sound } from './audio.js';
+import { setAniso } from './textures.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'cookie.save.v1';
@@ -12,6 +13,8 @@ const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: (devicePix
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, lowEnd ? 1.25 : 1.6));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(0x9fd8ff, 40, 150);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
@@ -24,6 +27,13 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize); resize();
 
 const world = buildWorld(scene);
+if (lowEnd) world.grass.mesh.count = Math.floor(world.grass.full * 0.6);
+// calidad adaptativa: si va lento, primero menos hierba, luego sin sombras
+let quality = 2;
+function degrade() {
+  if (quality === 2) { quality = 1; world.grass.mesh.count = Math.floor(world.grass.full * 0.35); }
+  else if (quality === 1) { quality = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
+}
 const COL = world.colliders;
 
 // cielo nocturno
@@ -87,6 +97,11 @@ addNpc('mama', makeHuman({ shirt: 0x4f8a8b, pants: 0x3a3a3a, hair: 0x6b3e26, lon
 addNpc('papa', makeHuman({ shirt: 0x3d5a80, pants: 0x2b2d42, hair: 0x2b1d14, scale: 1.05 }));
 addNpc('pesc', makeHuman({ shirt: 0xf1faee, pants: 0x2a9d8f, hair: 0x222222 }));
 addNpc('bruto', makeDog());
+addNpc('abuela', makeHuman({ shirt: 0x9b5de5, pants: 0x4a4e69, hair: 0xdddddd, long: true, skirt: true, scale: 0.92 }));
+{ const gull = makePigeon(); gull.children.forEach(m => { if (m.material && m.material.color.getHex() === 0x8e9aaf) m.material = mat(0xf5f7fa); }); gull.scale.setScalar(2.4); addNpc('gaviota', gull, { bird: true }); }
+const MI = id => MISSIONS.findIndex(m => m.id === id);
+const OLD_IDS = ['prologo', 'barriga', 'bigotes', 'luna', 'banco', 'bufanda', 'adios', 'tormenta', 'camino'];
+const curId = () => (MISSIONS[mi] || {}).id;
 
 // paseantes
 const walkers = []; const WR = rng(99);
@@ -138,6 +153,9 @@ function makeQuestItem(kind, x, z, y) {
   const g = new THREE.Group();
   if (kind === 'fishq') { const f = makeFish(0xffb703); f.scale.setScalar(1.5); f.position.y = 0.7; g.add(f); }
   else if (kind === 'scarf') { const s = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.12, 6, 14), mat(0xd62828, { emissive: 0xd62828, emissiveIntensity: 0.3 })); s.position.y = 0.4; g.add(s); const t = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.08), mat(0xd62828)); t.position.set(0.3, 0.2, 0); t.rotation.z = 0.5; g.add(t); }
+  else if (kind === 'yarn') { const y = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 10), mat(0xd62828, { emissive: 0xd62828, emissiveIntensity: 0.25, roughness: 0.9 })); y.position.y = 0.4; g.add(y); for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.025, 4, 16), mat(0x9d0208)); r.position.y = 0.4; r.rotation.set(i, i * 1.3, 0); g.add(r); } }
+  else if (kind === 'collar') { const c = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.08, 6, 16), mat(0x1d70d6, { emissive: 0x1d70d6, emissiveIntensity: 0.3 })); c.position.y = 0.5; g.add(c); const tag = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12), mat(0xffd166, { metalness: 0.6, roughness: 0.3, emissive: 0x8a6d00, emissiveIntensity: 0.3 })); tag.rotation.x = Math.PI / 2; tag.position.set(0, 0.06, 0.02); g.add(tag); }
+  else if (kind === 'flower') { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), mat(0x2d6a4f)); st.position.y = 0.35; g.add(st); for (let i = 0; i < 6; i++) { const pe = new THREE.Mesh(new THREE.SphereGeometry(0.12, 6, 5), mat([0xff8fab, 0xffd6e0, 0xc77dff][i % 3], { emissive: 0xff8fab, emissiveIntensity: 0.25 })); pe.position.set(Math.cos(i) * 0.16, 0.75, Math.sin(i) * 0.16); g.add(pe); } const ce = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), mat(0xffd166)); ce.position.y = 0.76; g.add(ce); }
   else { const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), mat(0x555555)); pole.position.y = 1.3; g.add(pole); const pp = new THREE.Mesh(new THREE.PlaneGeometry(1, 1.25), new THREE.MeshStandardMaterial({ map: posterTex(), side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: 0.15 })); pp.position.set(0, 1.5, 0.08); g.add(pp); }
   g.position.set(x, y || 0, z); scene.add(g); return { obj: g, kind, x, z, y: y || 0, got: false };
 }
@@ -229,7 +247,7 @@ function startMission(i) {
   $('dialog').classList.remove('on'); clearInterval(typing); typing = null; focusNpc = null; focusYaw = null; starLook = 0;
   for (const n of Object.values(npcs)) { n.mode = 'idle'; n.lie = false; }
   if (i >= MISSIONS.length) { freeRoam(); return; }
-  save.mi = i; persist();
+  save.mi = i; save.mid = MISSIONS[i].id; persist();
   $('mTitle').textContent = MISSIONS[i].title; $('mObj').textContent = '';
   Sound.mood(MISSIONS[i].mood);
   nextStep();
@@ -273,7 +291,7 @@ function checkStep() {
   if (s.type === 'follow') { const n = npcs[s.npc]; if (n.mode === 'idle' && d2(n.p.x, n.p.z) < 6) return nextStep(); }
   if (s.type === 'escort') {
     const n = npcs[s.npc];
-    if (n.mode !== 'follow' && d2(n.p.x, n.p.z) < 3) { n.mode = 'follow'; Sound.meow(1.6); toast('¡Luna te sigue! 🐾'); }
+    if (n.mode !== 'follow' && d2(n.p.x, n.p.z) < 3) { n.mode = 'follow'; Sound.meow(1.6); toast(s.msg || '¡' + SPEAKERS[s.npc].name + ' te sigue! 🐾'); }
     if (n.mode === 'follow' && Math.hypot(n.p.x - s.to[0], n.p.z - s.to[1]) < s.r) { n.mode = 'idle'; return nextStep(); }
   }
   if (s.type === 'collect') {
@@ -296,7 +314,7 @@ function updateNpcs(dt) {
     if (inDialog) { if (focusNpc === n || toCat < 6) lookCat(); }
     else if (n.mode === 'path') {
       if (toCat > 9) lookCat();
-      else { const t = n.path[0]; if (go(t[0], t[1], 3.4) < 0.3) { n.path.shift(); if (!n.path.length) n.mode = 'idle'; } }
+      else { const t = n.path[0]; if (go(t[0], t[1], n.bird ? 5.5 : 3.4) < 0.3) { n.path.shift(); if (!n.path.length) n.mode = 'idle'; } }
     } else if (n.mode === 'follow') {
       if (toCat > 2.2) go(cat.p.x, cat.p.z, Math.min(8, 2 + toCat * 1.2)); else lookCat();
       if (toCat > 25) n.p.set(cat.p.x - Math.sin(cat.yaw) * 2, 0, cat.p.z - Math.cos(cat.yaw) * 2);
@@ -309,10 +327,11 @@ function updateNpcs(dt) {
     const atBench = n.id === 'lucia' && Math.hypot(n.p.x - P.bench[0], n.p.z - P.bench[1]) < 0.6;
     if (atBench) n.yaw = 0;
     n.obj.position.copy(n.p); n.obj.rotation.y = n.yaw;
+    if (n.bird) { const tt = performance.now() / 1000; n.obj.position.y = sp > 0 ? 1.4 + Math.sin(tt * 4) * 0.25 : 0; n.obj.userData.wings.forEach((w, i) => w.rotation.z = sp > 0 ? Math.sin(tt * 22) * 0.9 * (i ? 1 : -1) : 0); continue; }
     animate(n.obj, dt, sp, {
-      sit: atBench || (n.id === 'bigotes' && mi === 6 && !n.lie), lie: n.lie,
-      sad: n.id === 'luna' && mi === 3 && n.mode !== 'follow' && si < 6,
-      happy: n.id === 'bruto' && !dogOn && mi >= 8,
+      sit: atBench || (n.id === 'bigotes' && curId() === 'adios' && !n.lie), lie: n.lie,
+      sad: n.id === 'luna' && curId() === 'luna' && n.mode !== 'follow' && si < 6,
+      happy: n.id === 'bruto' && !dogOn && mi >= MI('camino') && !(curId() === 'bruto_hogar' && si < 9),
       wave: (n.id === 'lucia' || n.id === 'papa') && toCat < 5 && !atBench,
     });
   }
@@ -404,7 +423,7 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add(
 function bubble(t) { const b = $('bubble'); b.textContent = t; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 900); }
 function showEnd() { state = 'end'; save.done = true; persist(); $('endFish').textContent = `Pescaditos encontrados: ${save.fish.length}/40`; $('end').classList.add('on'); Sound.mood('joy'); }
 function freeRoam() {
-  mi = MISSIONS.length; step = null; state = 'play'; setEnv('day', false); save.mi = mi; persist();
+  mi = MISSIONS.length; step = null; state = 'play'; setEnv('day', false); save.mi = mi; save.mid = 'free'; persist();
   for (const [id, n] of Object.entries(npcs)) { n.obj.visible = ['lucia', 'mama', 'papa', 'bruto', 'luna', 'mluna'].includes(id); n.mode = 'idle'; }
   npcs.lucia.p.set(104, 0, -94); npcs.mama.p.set(102, 0, -93); npcs.papa.p.set(107, 0, -93); npcs.bruto.p.set(P.yard[0], 0, P.yard[1]); npcs.luna.p.set(-34, 0, -28); npcs.mluna.p.set(-32, 0, -30);
   $('mTitle').textContent = 'Modo libre: Cookie ya tiene hogar 🏡'; $('mObj').textContent = 'Explora la ciudad y encuentra todos los pescaditos'; Sound.mood('joy');
@@ -415,7 +434,8 @@ $('endNew').onclick = () => { $('end').classList.remove('on'); newGame(); };
 // ---------- menú ----------
 function hideTitle() { $('title').classList.remove('on'); $('hud').classList.add('on'); }
 function newGame() { const snd = save.sound; save = DEFAULT_SAVE(); save.sound = snd; cookie.userData.bell.visible = false; applyFish(); cat.p.set(P.start[0], 0, P.start[1]); cat.yaw = Math.PI; camYaw = Math.PI; camPos.set(cat.p.x, 6, cat.p.z + 8); state = 'play'; hideTitle(); startMission(0); }
-function continueGame() { hideTitle(); applyFish(); cookie.userData.bell.visible = save.bell || save.mi >= 7; state = 'play'; if (save.pos) cat.p.set(...save.pos); else cat.p.set(P.start[0], 0, P.start[1]); camPos.set(cat.p.x, 6, cat.p.z - 8); camYaw = 0; startMission(save.mi); }
+function continueGame() { hideTitle(); applyFish(); const sm = savedMission(); cookie.userData.bell.visible = save.bell || sm > MI('adios'); state = 'play'; if (save.pos) cat.p.set(...save.pos); else cat.p.set(P.start[0], 0, P.start[1]); camPos.set(cat.p.x, 6, cat.p.z - 8); camYaw = 0; startMission(sm); }
+function savedMission() { if (save.mid === 'free') return MISSIONS.length; if (save.mid && MI(save.mid) >= 0) return MI(save.mid); const old = OLD_IDS[save.mi]; return old ? MI(old) : (save.mi >= OLD_IDS.length ? MISSIONS.length : 0); }
 $('btnNew').onclick = () => { Sound.unlock(); if ((save.mi > 0 || save.done) && !confirm('¿Empezar una partida nueva? Se perderá el progreso.')) return; newGame(); };
 $('btnCont').onclick = () => { Sound.unlock(); continueGame(); };
 if (save.mi > 0 || save.done) $('btnCont').style.display = '';
@@ -440,7 +460,8 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
   frames++; fpsT += dt;
-  if (fpsT > 2) { fps = frames / fpsT; frames = 0; fpsT = 0; if (fps < 26 && renderer.shadowMap.enabled && state === 'play') { renderer.shadowMap.enabled = false; sun.castShadow = false; } }
+  if (fpsT > 2) { fps = frames / fpsT; frames = 0; fpsT = 0; if (fps < 26 && state === 'play') degrade(); }
+  world.grass.uniforms.uTime.value = now / 1000;
   if (state === 'pause') return;
   updateEnv(dt);
   if (state === 'title') {
@@ -468,7 +489,7 @@ $('loading').remove();
 
 // gancho para pruebas automáticas (no afecta al juego)
 window.__cookie = {
-  get state() { return { state, mi, si, step: step && step.type, cat: [cat.p.x, cat.p.y, cat.p.z], fish: save.fish.length, fps, npcs: Object.fromEntries(Object.entries(npcs).map(([k, n]) => [k, { vis: n.obj.visible, p: [n.p.x, n.p.z], mode: n.mode }])), target: targetPos(), quest: questItems.map(q => [q.x, q.z, q.y, q.got]) }; },
+  get state() { return { state, mi, si, step: step && step.type, cat: [cat.p.x, cat.p.y, cat.p.z], fish: save.fish.length, fps, npcs: Object.fromEntries(Object.entries(npcs).map(([k, n]) => [k, { vis: n.obj.visible, p: [n.p.x, n.p.z], mode: n.mode }])), target: targetPos(), quest: questItems.map(q => [q.x, q.z, q.y, q.got]), escortNpc: step && step.npc, mid: curId() }; },
   teleport(x, z, y = 0) { cat.p.set(x, y, z); cat.vy = 0; },
-  next: () => nextLine(), input, newGame, startMission, setYaw: v => { camYaw = v; },
+  next: () => nextLine(), input, newGame, startMission, missionIndex: MI, isFree: (x, z) => !blocked(x, z, 0), save: () => save, setYaw: v => { camYaw = v; },
 };

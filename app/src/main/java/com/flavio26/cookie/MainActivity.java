@@ -1,6 +1,7 @@
 package com.flavio26.cookie;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -17,9 +18,11 @@ import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Juego Cookie: contenedor WebView 100% offline. Sin permisos, sin red, sin puente JS nativo. */
+/** Juego Cookie: contenedor WebView offline (el juego nunca usa la red, sin puente JS nativo).
+ *  La única conexión es la del actualizador nativo (Updater), que consulta GitHub Releases. */
 public final class MainActivity extends Activity {
     private WebView web;
+    private Updater updater;
     private static final String HOST = "cookie.local";
 
     @Override public void onCreate(Bundle savedInstanceState) {
@@ -58,7 +61,10 @@ public final class MainActivity extends Activity {
             }
         });
         web.loadUrl("https://" + HOST + "/index.html");
+        updater = new Updater(this);
+        if (!updater.handle(getIntent())) updater.check(false);
     }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); if (updater != null) updater.handle(intent); }
     @SuppressWarnings("deprecation")
     private void immersive() {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -73,7 +79,7 @@ public final class MainActivity extends Activity {
         if (web != null) { web.evaluateJavascript("window.dispatchEvent(new Event('cookie-pause'))", null); web.onPause(); }
         super.onPause();
     }
-    @Override protected void onResume() { super.onResume(); immersive(); if (web != null) web.onResume(); }
+    @Override protected void onResume() { super.onResume(); immersive(); if (web != null) web.onResume(); if (updater != null) updater.onResume(); }
     @Override public void onBackPressed() {
         web.evaluateJavascript("window.dispatchEvent(new Event('cookie-back', {cancelable:true}))", new ValueCallback<String>() {
             @Override public void onReceiveValue(String result) { if (!"false".equals(result)) moveTaskToBack(true); }

@@ -1,5 +1,5 @@
 """Partida completa automatizada (Chrome headless + Playwright).
-Recorre las 9 misiones usando el gancho window.__cookie, comprueba que no hay errores JS
+Recorre las 13 misiones usando el gancho window.__cookie, comprueba que no hay errores JS
 y guarda capturas en build/test-results/. Uso: python tests/playthrough.py"""
 from pathlib import Path
 import threading, http.server, functools, json, sys, time
@@ -29,13 +29,13 @@ with sync_playwright() as p:
     page.wait_for_timeout(1500); page.screenshot(path=str(OUT / '00-title.png'))
     page.click('#btnNew')
     shots = set(); t0 = time.time(); last = None; stuck = 0
-    while time.time() - t0 < 600:
+    while time.time() - t0 < 1500:
         s = st(page)
         key = (s['mi'], s['si'], s['state'])
         tag = f"{s['mi']:02d}-{s['si']:02d}-{s['state']}-{s['step']}"
         if key != last: print(tag, [round(v, 1) for v in s['cat']], flush=True); last = key; stuck = 0
         else: stuck += 1
-        if stuck > 120: raise SystemExit('ATASCADO en ' + tag + ' ' + json.dumps(s))
+        if stuck > (600 if s['step'] in ('follow', 'escort') else 120): raise SystemExit('ATASCADO en ' + tag + ' ' + json.dumps(s))
         if s['state'] == 'end':
             page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'zz-end.png')); break
         if s['state'] == 'dialog':
@@ -53,7 +53,7 @@ with sync_playwright() as p:
             if stp == 'collect':
                 q = next(q for q in s['quest'] if not q[3]); page.evaluate(f'window.__cookie.teleport({q[0]},{q[1]},{q[2]})')
             elif stp == 'escort':
-                if s['npcs']['luna']['mode'] != 'follow': page.evaluate(f"window.__cookie.teleport({tg[0]+1.5},{tg[1]})")
+                if s['npcs'][s['escortNpc']]['mode'] != 'follow': page.evaluate(f"window.__cookie.teleport({tg[0]+1.5},{tg[1]})")
                 else:
                     page.evaluate(f"window.__cookie.teleport({tg[0]+1},{tg[1]+1})")
             elif tg:
