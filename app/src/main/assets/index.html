@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'">
+<title>Cookie</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="touch"></div>
+<div id="loading">Cargando a Cookie… 🐾</div>
+
+<div id="hud">
+  <div id="mission"><div id="mTitle"></div><div id="mObj"></div></div>
+  <div id="compass"><div id="arrow">➤</div><div id="dist"></div></div>
+  <div id="fishBox">🐟 <span id="fishN">0</span>/40</div>
+  <button id="btnPause" aria-label="Pausa">❚❚</button>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="joyHint">Toca y arrastra<br>para moverte</div>
+  <button id="btnMeow">MIAU</button>
+  <button id="btnJump">⤒<small>SALTAR</small></button>
+  <div id="bubble"></div>
+</div>
+
+<div id="dialog"><div id="dFace"></div><div id="dBody"><div id="dName"></div><div id="dText"></div></div><div id="dNext">▼</div></div>
+<div id="chapter"><div id="chT"></div><div id="chS"></div></div>
+<div id="fade"></div>
+<div id="toast"></div>
+
+<div id="title" class="on">
+  <div class="logo">Cookie<span>🐾</span></div>
+  <div class="sub">Un gato en busca de hogar</div>
+  <div class="btns">
+    <button id="btnCont" style="display:none">▶ Continuar</button>
+    <button id="btnNew">✨ Nueva partida</button>
+    <button id="btnSound" class="small">🔊 Sonido: Sí</button>
+  </div>
+  <div class="help">Izquierda: mover · Derecha: girar cámara · Sigue la flecha amarilla</div>
+</div>
+
+<div id="pause">
+  <div class="card">
+    <h2>Pausa</h2>
+    <button id="pResume">▶ Seguir jugando</button>
+    <button id="pSound">🔊 Sonido: Sí</button>
+    <button id="pRestart">↺ Repetir capítulo</button>
+    <button id="pTitle">⌂ Menú principal</button>
+  </div>
+</div>
+
+<div id="end">
+  <div class="card">
+    <h1>FIN</h1>
+    <p>Cookie encontró su hogar.</p>
+    <p class="soft">Gracias, Bigotes. ⭐</p>
+    <p id="endFish"></p>
+    <button id="endFree">🏙️ Seguir explorando</button>
+    <button id="endNew">↺ Jugar otra vez</button>
+  </div>
+</div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
