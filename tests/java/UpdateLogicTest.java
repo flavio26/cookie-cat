@@ -21,6 +21,14 @@ public final class UpdateLogicTest {
         ok(UpdateLogic.expectedSha(sums, "Cookie-9.apk") == null, "sin huella -> null");
         ok(UpdateLogic.hex(new byte[] {0, 15, (byte) 255}).equals("000fff"), "hex");
         ok(UpdateLogic.notes(new String(new char[900]).replace('\0', 'x')).length() == 448, "notas recortadas");
+        ok(UpdateLogic.silentOk(31, true, false), "Android 12 con permiso: silenciosa");
+        ok(!UpdateLogic.silentOk(30, true, false), "Android 11: con diálogo");
+        ok(!UpdateLogic.silentOk(34, false, false), "sin permiso: con diálogo");
+        ok(!UpdateLogic.silentOk(34, true, true), "si falló antes: con diálogo");
+        ok(UpdateLogic.stagedUsable("1.2.2", "v1.2.2", "1.2.1"), "descarga preparada válida");
+        ok(!UpdateLogic.stagedUsable("1.2.2", "v1.2.3", "1.2.1"), "hay otra más nueva: descargar de nuevo");
+        ok(!UpdateLogic.stagedUsable("1.2.2", "v1.2.2", "1.2.2"), "ya instalada: descartar");
+        ok(!UpdateLogic.stagedUsable(null, "v1.2.2", "1.2.1"), "sin descarga");
         if (fails > 0) { System.out.println(fails + " fallos"); System.exit(1); }
         System.out.println("OK");
     }

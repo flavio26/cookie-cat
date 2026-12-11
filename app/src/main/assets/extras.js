@@ -1,4 +1,4 @@
-// Motor del contenido secundario (1.2.0): ropa, vecinos, encargos, rescates, caza y poderes.
+// Motor del contenido secundario (1.2.0+): ropa, vecinos, encargos, rescates, caza y poderes.
 import * as THREE from './three.module.min.js';
 import { COSMETICS, POWERS, NEIGHBORS, QUESTS, RESCUES } from './side.js';
 
@@ -379,6 +379,9 @@ export function initExtras(G) {
   };
   // si la historia principal necesita la escena (perro, escolta…), se cancela lo secundario sin castigo
   X.cancel = () => { if (!active) return; if (active.kind === 'quest') clearQ(); else active.objs.forEach(o => scene.remove(o)); active = null; };
+
+  // partida nueva: se limpia todo lo secundario que esté en marcha
+  X.reset = () => { X.cancel(); X.closeWard(); clearSniff(); for (const L of leftovers) L.objs.forEach(o => scene.remove(o)); leftovers.length = 0; rescueTimer = 45; Object.assign(pw, { roarCd: 0, turbo: 0, turboCd: 0, sniff: 0, sniffCd: 0, dj: false }); X.refresh(); };
 
   // ---------- ganchos para pruebas ----------
   X.spawnRescue = i => spawnRescue(i);

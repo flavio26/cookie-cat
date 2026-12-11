@@ -1,28 +1,72 @@
-// Sonido 100% sintetizado (sin archivos): música por estado de ánimo, maullidos, ladridos, lluvia.
-let ctx = null, master = null, musicGain = null, sfx = null, rainNode = null, rainGain = null, timer = null;
-let moodName = 'title', beat = 0;
-const SCALES = {
-  title: { notes: [60, 64, 67, 72, 69, 67, 64, 62], bass: [48, 45, 41, 43], tempo: 0.42, wave: 'triangle', vol: 0.05 },
-  joy:   { notes: [72, 76, 79, 76, 74, 77, 81, 79, 76, 72, 74, 71], bass: [48, 53, 55, 48], tempo: 0.3, wave: 'triangle', vol: 0.045 },
-  sad:   { notes: [69, 72, 76, 74, 72, 71, 69, 64], bass: [45, 41, 48, 43], tempo: 0.62, wave: 'sine', vol: 0.05 },
-  tense: { notes: [57, 60, 57, 63, 57, 60, 64, 63], bass: [45, 45, 44, 44], tempo: 0.2, wave: 'square', vol: 0.022 },
+// Sonido 100% sintetizado (sin archivos): música compuesta por escena (1.2.1), maullidos, ladridos, lluvia.
+let ctx = null, master = null, musicGain = null, musicBus = null, sfx = null, rainNode = null, rainGain = null, timer = null;
+let moodName = 'title', step = 0, nextT = 0;
+// ---------- música compuesta (melodías fijas, acordes, pad, arpegio y percusión suave con reverberación) ----------
+// Cada canción: 8 compases de 8 corcheas. null = silencio (la nota anterior se alarga).
+const _ = null;
+const CH = { C: [48, 60, 64, 67], Am: [45, 57, 60, 64], F: [41, 57, 60, 65], G: [43, 55, 59, 62], Em: [40, 55, 59, 64], Dm: [38, 57, 62, 65], E: [40, 56, 59, 64], Bb: [46, 58, 62, 65], A: [45, 57, 61, 64] };
+const SONGS = {
+  // menú: nana de caja de música, tranquila
+  title: { bpm: 76, lead: 'box', arp: true, drums: 0, vol: 0.9, chords: ['C', 'G', 'Am', 'F', 'C', 'G', 'F', 'C'], mel: [
+    [79, _, 76, _, 84, _, 83, 81], [79, _, _, _, 74, _, _, _], [76, _, 72, _, 81, _, 79, 76], [77, _, _, _, _, _, _, _],
+    [79, _, 76, _, 84, _, 86, 88], [86, _, 83, _, 79, _, _, _], [81, _, 84, _, 77, _, 81, 79], [84, _, _, _, _, _, _, _]] },
+  // paseo alegre por la ciudad
+  joy: { bpm: 100, lead: 'flute', arp: true, drums: 1, vol: 0.8, chords: ['C', 'Am', 'F', 'G', 'C', 'Em', 'F', 'G'], mel: [
+    [76, 79, 76, 72, 74, 76, 79, _], [81, 79, 76, _, 72, 74, 76, _], [77, 81, 79, 77, 76, 77, 81, _], [79, _, 74, 76, 77, 76, 74, _],
+    [76, 79, 84, _, 83, 81, 79, _], [79, 76, 71, _, 76, 79, 83, _], [81, 79, 77, 81, 79, 77, 76, 74], [76, 74, 72, _, _, _, 74, _]] },
+  // momentos tristes: piano lento
+  sad: { bpm: 64, lead: 'piano', arp: false, drums: 0, vol: 0.9, chords: ['Am', 'F', 'C', 'E', 'Am', 'Dm', 'E', 'Am'], mel: [
+    [_, 76, 81, 83, 84, _, 83, 81], [81, _, _, _, 77, _, 79, 81], [79, _, 76, _, _, _, 72, 76], [80, _, _, _, 76, _, _, _],
+    [_, 76, 81, 83, 84, _, 86, 84], [81, _, 77, _, _, _, 74, 77], [76, _, 80, _, 83, _, 80, _], [81, _, _, _, _, _, _, _]] },
+  // peligro (perro, ladrón): ostinato con pulso
+  tense: { bpm: 128, lead: 'pluck', arp: false, drums: 2, vol: 0.75, chords: ['Dm', 'Bb', 'C', 'A', 'Dm', 'Bb', 'C', 'A'], mel: [
+    [74, _, 77, 74, 81, _, 77, 74], [74, _, 77, 74, 82, _, 81, 77], [76, _, 79, 76, 84, _, 82, 79], [81, _, _, 79, 77, _, 76, 73],
+    [74, _, 77, 74, 81, _, 77, 79], [82, _, 81, 77, 74, _, 77, 82], [84, _, 82, 79, 76, _, 79, 84], [81, _, 73, _, 69, _, _, _]] },
 };
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+function env(g, t, a, peak, dur, rel) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setTargetAtTime(0.0001, t + Math.max(a, dur), rel); }
+function osc(type, f, t, end, dest, detune = 0) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.detune.value = detune; o.connect(dest); o.start(t); o.stop(end); return o; }
+function voice(dest, t, vol, a, dur, rel) { const g = ctx.createGain(); env(g, t, a, vol, dur, rel); g.connect(dest); return g; }
+const INST = {
+  box(n, t, d, v) { const g = voice(musicBus, t, v * 0.09, 0.005, 0.05, 0.45); osc('sine', hz(n), t, t + 2.5, g); const g2 = voice(musicBus, t, v * 0.025, 0.005, 0.02, 0.15); osc('sine', hz(n) * 4.02, t, t + 1, g2); },
+  flute(n, t, d, v) { const g = voice(musicBus, t, v * 0.06, 0.06, d * 0.85, 0.12); const o = osc('triangle', hz(n), t, t + d + 0.8, g); const l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 5.2; lg.gain.value = 5; l.connect(lg); lg.connect(o.detune); l.start(t); l.stop(t + d + 0.8); const g2 = voice(musicBus, t, v * 0.015, 0.06, d * 0.85, 0.12); osc('sine', hz(n) * 2, t, t + d + 0.8, g2); },
+  piano(n, t, d, v) { const g = voice(musicBus, t, v * 0.08, 0.008, 0.08, 0.7); osc('triangle', hz(n), t, t + 4, g); const g2 = voice(musicBus, t, v * 0.03, 0.005, 0.03, 0.25); osc('sine', hz(n) * 2, t, t + 2, g2); },
+  pluck(n, t, d, v) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 4; f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.25); const g = voice(musicBus, t, v * 0.05, 0.005, 0.04, 0.12); f.connect(g); osc('square', hz(n), t, t + 1, f); },
+};
+function pad(notes, t, d, v) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 850; const g = voice(musicBus, t, v * 0.035, 0.6, d - 0.3, 0.5); f.connect(g); for (const n of notes.slice(1)) { osc('triangle', hz(n), t, t + d + 2.5, f, -7); osc('sawtooth', hz(n), t, t + d + 2.5, f, 7); } }
+function bass(n, t, d, v) { const g = voice(musicBus, t, v * 0.11, 0.02, d * 0.7, 0.2); osc('sine', hz(n), t, t + d + 1, g); const g2 = voice(musicBus, t, v * 0.02, 0.01, 0.06, 0.1); osc('triangle', hz(n) * 2, t, t + 0.6, g2); }
+function shaker(t, v) { const s = ctx.createBufferSource(); s.buffer = noiseBuf; const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000; const g = voice(musicBus, t, v * 0.025, 0.003, 0.01, 0.03); s.connect(f); f.connect(g); s.start(t, Math.random(), 0.2); }
+function kick(t, v) { const g = voice(musicBus, t, v * 0.16, 0.004, 0.02, 0.09); const o = osc('sine', 110, t, t + 0.4, g); o.frequency.exponentialRampToValueAtTime(42, t + 0.15); }
+let noiseBuf = null, revIn = null;
+// cada canción suena por su propio bus: al cambiar, el anterior se apaga y se desconecta (sin notas colgadas)
+function newBus() { musicBus = ctx.createGain(); musicBus.gain.value = 1; musicBus.connect(musicGain); if (revIn) musicBus.connect(revIn); }
+function scheduleMusic() {
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  if (nextT < now) nextT = now + 0.05;
+  while (nextT < now + 0.3) {
+    const S = SONGS[moodName] || SONGS.title, e = 30 / S.bpm, v = S.vol;
+    const bar = Math.floor(step / 8) % 8, slot = step % 8, ch = CH[S.chords[bar]], row = S.mel[bar];
+    if (Sound.enabled) {
+      if (slot === 0) { pad(ch, nextT, e * 8, v); bass(ch[0], nextT, e * (S.drums === 2 ? 1 : 4), v); }
+      if (slot === 4 && S.drums !== 2) bass(ch[0] + (S.bpm < 70 ? 0 : 7), nextT, e * 4, v * 0.8);
+      if (S.drums === 2 && slot) bass(ch[0] + (slot % 2 ? 12 : 0), nextT, e, v * 0.7);
+      const n = row[slot];
+      if (n != null) { let k = 1; while (slot + k < 8 && row[slot + k] == null) k++; INST[S.lead](n, nextT, e * k, v); }
+      if (S.arp && slot % 2 === 1) INST.box(ch[1 + ((slot >> 1) % 3)] + 12, nextT, e, v * 0.35);
+      if (S.drums === 1) { if (slot % 4 === 0) kick(nextT, v * 0.8); if (slot % 2 === 1) shaker(nextT, v); }
+      if (S.drums === 2) { if (slot % 2 === 0) kick(nextT, v); shaker(nextT, v * 0.7); }
+    }
+    step++; nextT += e;
+  }
+}
+function noise(dur) { const b = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
+function reverb() { const len = ctx.sampleRate * 2.4, b = ctx.createBuffer(2, len, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); } const r = ctx.createConvolver(); r.buffer = b; return r; }
 function tone(f, t, dur, type = 'sine', vol = 0.1, dest = sfx, glide) {
   const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
   if (glide) glide(o.frequency, t);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
-}
-function noise(dur) { const b = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; }
-function tick() {
-  if (!ctx || !Sound.enabled) return;
-  const S = SCALES[moodName] || SCALES.title; const t = ctx.currentTime + 0.05;
-  const n = S.notes[beat % S.notes.length];
-  if (moodName !== 'sad' || beat % 2 === 0) tone(hz(n), t, S.tempo * 1.8, S.wave, S.vol, musicGain);
-  if (beat % 4 === 0) tone(hz(S.bass[(beat / 4) % S.bass.length]), t, S.tempo * 4, 'sine', S.vol * 1.4, musicGain);
-  beat++;
-  clearTimeout(timer); timer = setTimeout(tick, S.tempo * 1000);
 }
 export const Sound = {
   enabled: true,
@@ -31,11 +75,14 @@ export const Sound = {
       try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
       master = ctx.createGain(); master.gain.value = 0.9; master.connect(ctx.destination);
       musicGain = ctx.createGain(); musicGain.gain.value = 1; musicGain.connect(master);
+      try { const rv = reverb(), wet = ctx.createGain(); wet.gain.value = 0.32; rv.connect(wet); wet.connect(musicGain); revIn = rv; } catch {}
+      newBus();
+      noiseBuf = noise(1.5);
       sfx = ctx.createGain(); sfx.gain.value = 1; sfx.connect(master);
       rainGain = ctx.createGain(); rainGain.gain.value = 0; rainGain.connect(master);
       const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400; f.connect(rainGain);
       rainNode = ctx.createBufferSource(); rainNode.buffer = noise(2); rainNode.loop = true; rainNode.connect(f); rainNode.start();
-      tick();
+      nextT = ctx.currentTime + 0.1; scheduleMusic(); timer = setInterval(scheduleMusic, 90);
     }
     if (ctx.state === 'suspended') ctx.resume();
     this.apply();
@@ -43,7 +90,15 @@ export const Sound = {
   apply() { if (master) master.gain.value = this.enabled ? 0.9 : 0; },
   suspend() { if (ctx) ctx.suspend(); },
   resume() { if (ctx) ctx.resume(); },
-  mood(m) { if (m === moodName) return; moodName = m; beat = 0; if (ctx) { clearTimeout(timer); tick(); } },
+  // cambio de canción con fundido suave
+  mood(m) {
+    if (m === moodName) return; moodName = m; step = 0;
+    if (!ctx) return; const t = ctx.currentTime, old = musicBus;
+    old.gain.cancelScheduledValues(t); old.gain.setValueAtTime(old.gain.value, t); old.gain.linearRampToValueAtTime(0, t + 0.5); setTimeout(() => { try { old.disconnect(); } catch {} }, 900);
+    newBus(); nextT = t + 0.5;
+  },
+  get song() { return moodName; },
+  get debug() { return { ctx: ctx ? ctx.state : null, step, song: moodName, ahead: ctx ? nextT - ctx.currentTime : 0 }; },
   setRain(on) { this._rain = on; if (rainGain) rainGain.gain.setTargetAtTime(on ? 0.09 : 0, ctx.currentTime, 0.8); },
   meow(p = 1) {
     if (!ctx || !this.enabled) return; const t = ctx.currentTime;

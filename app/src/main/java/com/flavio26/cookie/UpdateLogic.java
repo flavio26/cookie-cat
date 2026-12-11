@@ -44,6 +44,13 @@ final class UpdateLogic {
         for (byte b : d) sb.append(String.format(Locale.ROOT, "%02x", b));
         return sb.toString();
     }
+    /** Android 12+ (API 31) permite que una app se actualice a sí misma sin la pantalla "Instalar"
+     *  si tiene el permiso de instalar apps. Si un intento silencioso ya falló, se vuelve al diálogo. */
+    static boolean silentOk(int sdk, boolean canInstall, boolean silentFailed) { return sdk >= 31 && canInstall && !silentFailed; }
+    /** ¿Sirve la descarga preparada? Solo si es justo la versión publicada y sigue siendo más nueva que la instalada. */
+    static boolean stagedUsable(String stagedVersion, String remoteTag, String local) {
+        return stagedVersion != null && isNewer(stagedVersion, local) && !isNewer(remoteTag, stagedVersion) && !isNewer(stagedVersion, remoteTag);
+    }
     /** Recorta las notas de la release para el diálogo. */
     static String notes(String body) {
         if (body == null) return "";

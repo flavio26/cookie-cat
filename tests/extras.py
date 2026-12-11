@@ -1,5 +1,5 @@
 """Contenido secundario 1.2.0: vecinos, 10 encargos, 7 rescates, ropa, poderes, caza, armario
-y la cadena de capítulos nuevos para quien ya terminó. Uso: python tests/extras.py"""
+Uso: python tests/extras.py"""
 from pathlib import Path
 import threading, http.server, functools, json, math, time
 from playwright.sync_api import sync_playwright
@@ -133,30 +133,7 @@ with sync_playwright() as p:
     pg.click('#wClose'); pg.wait_for_timeout(200); check(st(pg)['state'] == 'play', 'armario cerrado')
     J(pg, "(() => { const e = window.__cookie.save().x.equip; e.head='corona'; e.face='gafas'; e.neck='bufanda'; e.back='capa'; window.__cookie.extras.refresh(); })()")
     tp(pg, 0, 30); J(pg, 'window.__cookie.setYaw(Math.PI)'); pg.wait_for_timeout(1500); pg.screenshot(path=str(OUT / 'x-cosmetics.png'))
-    # 10) capítulos nuevos para quien ya terminó
-    J(pg, "window.__cookie.save().extraDone = false"); pg.click('#btnPause'); pg.click('#pTitle'); pg.wait_for_timeout(300)
-    pg.reload(); pg.wait_for_function('!!window.__cookie')
-    check(pg.is_visible('#btnExtra'), 'botón Capítulos nuevos en el título')
-    pg.click('#btnExtra'); pg.wait_for_timeout(300); seen = []
-    t0 = time.time()
-    while time.time() - t0 < 900:
-        s = st(pg)
-        if s['mid'] and (not seen or seen[-1] != s['mid']): seen.append(s['mid']); print('  capítulo', s['mid'], flush=True)
-        if s['state'] == 'end': break
-        if s['state'] == 'dialog': pg.click('#dialog'); pg.wait_for_timeout(50); continue
-        if s['state'] == 'play':
-            if J(pg, 'window.__cookie.extras.active()'): J(pg, 'window.__cookie.extras.cancel()')
-            tg = s['target']
-            if s['step'] == 'collect':
-                q = next(q for q in s['quest'] if not q[3]); tp(pg, q[0], q[1], q[2])
-            elif s['step'] == 'escort':
-                if s['npcs'][s['escortNpc']]['mode'] != 'follow': tp(pg, tg[0] + 1.5, tg[1])
-                else: tp(pg, tg[0] + 1, tg[1] + 1)
-            elif tg: tp(pg, tg[0] + 1.2, tg[1] + 0.5)
-            pg.wait_for_timeout(300); continue
-        pg.wait_for_timeout(200)
-    check(seen == ['carmen', 'ladron', 'bruto_hogar', 'estrella'] and st(pg)['state'] == 'end', f'cadena de capítulos nuevos {seen}')
-    check(J(pg, 'window.__cookie.save().extraDone === true') and not pg.is_visible('#endExtra'), 'cadena marcada como vista')
+    # 10) (1.2.1) ya no hay cadena aparte de capítulos nuevos: van dentro de la historia; ver tests/v121.py
     b.close()
 print('ERRORS', errors); print('FAILS', fails)
 assert not errors and not fails; print('OK')

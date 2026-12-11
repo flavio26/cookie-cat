@@ -165,7 +165,7 @@ function clearQuestItems() { for (const q of questItems) scene.remove(q.obj); qu
 // ---------- guardado ----------
 const DEFAULT_SAVE = () => ({ mi: 0, fish: [], star: false, bell: false, done: false, pos: null, sound: true });
 let save = load();
-function load() { try { return Object.assign(DEFAULT_SAVE(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { return DEFAULT_SAVE(); } }
+function load() { try { const s = Object.assign(DEFAULT_SAVE(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); delete s.extra; delete s.extraDone; return s; } catch { return DEFAULT_SAVE(); } }
 function persist() { if (state !== 'title') save.pos = [cat.p.x, cat.p.y, cat.p.z]; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} }
 function applyFish() { for (const f of fishes) f.obj.visible = !save.fish.includes(f.id); $('fishN').textContent = save.fish.length; if (X) X.refresh(); }
 
@@ -251,7 +251,7 @@ function placeSun(x, z) { sun.position.set(x + envCur.sunPos[0], envCur.sunPos[1
 
 // ---------- misiones ----------
 function startMission(i) {
-  mi = i; si = -1; dogOn = false; dialogCb = null; clearQuestItems();
+  runId++; mi = i; si = -1; dogOn = false; dialogCb = null; clearQuestItems();
   $('dialog').classList.remove('on'); clearInterval(typing); typing = null; focusNpc = null; focusYaw = null; starLook = 0;
   for (const n of Object.values(npcs)) { n.mode = 'idle'; n.lie = false; }
   if (i >= MISSIONS.length) { freeRoam(); return; }
@@ -262,7 +262,7 @@ function startMission(i) {
 }
 function nextStep() {
   si++; const steps = MISSIONS[mi].steps;
-  if (si >= steps.length) { if (save.extra) return nextExtra(); startMission(mi + 1); return; }
+  if (si >= steps.length) { startMission(mi + 1); return; }
   step = steps[si]; stepData = {};
   const s = step;
   switch (s.type) {
@@ -275,7 +275,7 @@ function nextStep() {
     case 'dialog': startDialog(s.lines); return;
     case 'fade': fadeOut(() => nextStep()); return;
     case 'effect': runEffect(s.name); return;
-    case 'end': if (save.extra) { save.extra = null; save.extraDone = true; } showEnd(); return;
+    case 'end': showEnd(); return;
     case 'collect': for (const it of s.items) questItems.push(makeQuestItem(s.kind, it[0], it[1], it[2])); setObjective(s.text + ` (0/${s.items.length})`); state = 'play'; return;
     case 'follow': { const n = npcs[s.npc]; n.mode = 'path'; n.path = s.path.slice(); setObjective(s.text); state = 'play'; return; }
     default: setObjective(s.text); state = 'play';
@@ -420,7 +420,8 @@ function nextLine() {
 }
 $('dialog').addEventListener('pointerdown', e => { e.stopPropagation(); Sound.unlock(); nextLine(); });
 function showChapter(t, s) { state = 'card'; $('chT').textContent = t; $('chS').textContent = s; const c = $('chapter'); c.classList.add('on'); Sound.chime(); setTimeout(() => { c.classList.remove('on'); setTimeout(() => { if (state === 'card') { state = 'play'; nextStep(); } }, 500); }, 2600); }
-function fadeOut(cb) { const prev = state; state = 'fade'; const f = $('fade'); f.classList.add('on'); setTimeout(() => { state = 'play'; cb && cb(); persist(); setTimeout(() => f.classList.remove('on'), 150); }, 1100); }
+let runId = 0;
+function fadeOut(cb) { const prev = state, rid = runId; state = 'fade'; const f = $('fade'); f.classList.add('on'); setTimeout(() => { if (rid !== runId) { f.classList.remove('on'); return; } state = 'play'; cb && cb(); persist(); setTimeout(() => f.classList.remove('on'), 150); }, 1100); }
 function runEffect(name) {
   state = 'card';
   const done = ms => setTimeout(() => { if (state === 'card') { state = 'play'; nextStep(); } }, ms);
@@ -432,7 +433,7 @@ function runEffect(name) {
 let toastT = null;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 function bubble(t) { const b = $('bubble'); b.textContent = t; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 900); }
-function showEnd() { state = 'end'; save.done = true; persist(); refreshExtraBtns(); $('endFish').textContent = `Pescaditos encontrados: ${save.fish.length}/40`; $('end').classList.add('on'); Sound.mood('joy'); }
+function showEnd() { state = 'end'; save.done = true; persist(); $('endFish').textContent = `Pescaditos encontrados: ${save.fish.length}/40`; $('end').classList.add('on'); Sound.mood('joy'); }
 function freeRoam() {
   mi = MISSIONS.length; step = null; state = 'play'; setEnv('day', false); save.mi = mi; save.mid = 'free'; persist();
   for (const [id, n] of Object.entries(npcs)) { n.obj.visible = ['lucia', 'mama', 'papa', 'bruto', 'luna', 'mluna'].includes(id); n.mode = 'idle'; }
@@ -440,24 +441,30 @@ function freeRoam() {
   $('mTitle').textContent = 'Modo libre: Cookie ya tiene hogar 🏡'; $('mObj').textContent = 'Explora la ciudad y encuentra todos los pescaditos'; Sound.mood('joy');
 }
 $('endFree').onclick = () => { $('end').classList.remove('on'); freeRoam(); };
-// capítulos nuevos para quien ya terminó la historia (sin repetir el resto)
-const EXTRA_IDS = ['carmen', 'ladron', 'bruto_hogar', 'estrella'];
-function refreshExtraBtns() { const show = save.done && !save.extraDone; $('btnExtra').style.display = show ? '' : 'none'; $('endExtra').style.display = show ? '' : 'none'; }
-function playExtras() { save.extra = EXTRA_IDS.slice(); cookie.userData.bell.visible = true; state = 'play'; toast('✨ Capítulos nuevos: ' + EXTRA_IDS.length); startMission(MI(save.extra[0])); }
-function nextExtra() { save.extra.shift(); if (save.extra.length) startMission(MI(save.extra[0])); else { save.extra = null; save.extraDone = true; freeRoam(); toast('¡Has visto todos los capítulos nuevos! 🧡'); } }
-$('endExtra').onclick = () => { Sound.unlock(); $('end').classList.remove('on'); playExtras(); };
-$('btnExtra').onclick = () => { Sound.unlock(); hideTitle(); applyFish(); camPos.set(cat.p.x, 6, cat.p.z - 8); playExtras(); };
-$('endNew').onclick = () => { $('end').classList.remove('on'); newGame(); };
+$('endNew').onclick = () => { $('end').classList.remove('on'); askNew(() => { $('end').classList.add('on'); }); };
 
 // ---------- menú ----------
 function hideTitle() { $('title').classList.remove('on'); $('hud').classList.add('on'); }
-function newGame() { const snd = save.sound, ox = save.x; save = DEFAULT_SAVE(); save.sound = snd; if (ox) save.x = { treats: ox.treats, owned: ox.owned, equip: ox.equip, rescues: ox.rescues, hunted: ox.hunted }; cookie.userData.bell.visible = false; applyFish(); cat.p.set(P.start[0], 0, P.start[1]); cat.yaw = Math.PI; camYaw = Math.PI; camPos.set(cat.p.x, 6, cat.p.z + 8); state = 'play'; hideTitle(); startMission(0); }
+function newGame() {
+  // partida desde cero: se borra todo el progreso (historia, pescaditos, golosinas, ropa, rescates); solo se respeta el ajuste de sonido
+  const snd = save.sound; save = DEFAULT_SAVE(); save.sound = snd; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
+  X.reset(); $('end').classList.remove('on'); $('pause').classList.remove('on');
+  cookie.userData.bell.visible = false; npcs.bigotes.lie = false; applyFish(); setEnv('day', false);
+  cat.p.set(P.start[0], 0, P.start[1]); cat.vy = 0; cat.speed = 0; cat.yaw = Math.PI; camYaw = Math.PI; camPos.set(cat.p.x, 6, cat.p.z + 8);
+  state = 'play'; hideTitle(); $('btnCont').style.display = ''; startMission(0);
+}
+// confirmación dentro del juego (el confirm() del navegador no funciona dentro de la app)
+function askNew(onNo) {
+  if (!(save.mi > 0 || save.done || save.fish.length)) { newGame(); return; }
+  $('ask').classList.add('on');
+  $('askYes').onclick = () => { Sound.unlock(); $('ask').classList.remove('on'); newGame(); };
+  $('askNo').onclick = () => { Sound.blip(); $('ask').classList.remove('on'); if (onNo) onNo(); };
+}
 function continueGame() { hideTitle(); applyFish(); const sm = savedMission(); cookie.userData.bell.visible = save.bell || sm > MI('adios'); state = 'play'; if (save.pos) cat.p.set(...save.pos); else cat.p.set(P.start[0], 0, P.start[1]); camPos.set(cat.p.x, 6, cat.p.z - 8); camYaw = 0; startMission(sm); }
 function savedMission() { if (save.mid === 'free') return MISSIONS.length; if (save.mid && MI(save.mid) >= 0) return MI(save.mid); const old = OLD_IDS[save.mi]; return old ? MI(old) : (save.mi >= OLD_IDS.length ? MISSIONS.length : 0); }
-$('btnNew').onclick = () => { Sound.unlock(); if ((save.mi > 0 || save.done) && !confirm('¿Empezar una partida nueva? Se perderá el progreso.')) return; newGame(); };
+$('btnNew').onclick = () => { Sound.unlock(); askNew(); };
 $('btnCont').onclick = () => { Sound.unlock(); continueGame(); };
-if (save.mi > 0 || save.done) $('btnCont').style.display = '';
-refreshExtraBtns();
+if (save.mi > 0 || save.done || save.mid) $('btnCont').style.display = '';
 const sndBtns = [$('btnSound'), $('pSound')];
 function refreshSound() { Sound.enabled = save.sound; Sound.apply(); sndBtns.forEach(b => b.textContent = save.sound ? '🔊 Sonido: Sí' : '🔇 Sonido: No'); }
 sndBtns.forEach(b => b.onclick = () => { save.sound = !save.sound; refreshSound(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} Sound.unlock(); });
@@ -469,7 +476,7 @@ $('btnPause').onclick = pause; $('pResume').onclick = resume;
 $('pRestart').onclick = () => { $('pause').classList.remove('on'); $('dialog').classList.remove('on'); clearInterval(typing); typing = null; state = 'play'; Sound.resume(); if (mi < MISSIONS.length) startMission(mi); };
 $('pTitle').onclick = () => { $('pause').classList.remove('on'); $('dialog').classList.remove('on'); persist(); state = 'title'; $('hud').classList.remove('on'); $('title').classList.add('on'); $('btnCont').style.display = ''; Sound.resume(); Sound.mood('title'); };
 addEventListener('cookie-pause', () => { persist(); pause(); });
-addEventListener('cookie-back', e => { if (state === 'title') return; e.preventDefault(); if (state === 'ward') { X.closeWard(); return; } if (state === 'pause') resume(); else pause(); });
+addEventListener('cookie-back', e => { if ($('ask').classList.contains('on')) { e.preventDefault(); $('askNo').click(); return; } if (state === 'title') return; e.preventDefault(); if (state === 'ward') { X.closeWard(); return; } if (state === 'pause') resume(); else pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); pause(); } });
 setInterval(() => { if (state === 'play') persist(); }, 5000);
 
@@ -519,5 +526,5 @@ $('loading').remove();
 window.__cookie = {
   get state() { return { state, mi, si, step: step && step.type, cat: [cat.p.x, cat.p.y, cat.p.z], fish: save.fish.length, fps, npcs: Object.fromEntries(Object.entries(npcs).map(([k, n]) => [k, { vis: n.obj.visible, p: [n.p.x, n.p.z], mode: n.mode }])), target: targetPos(), quest: questItems.map(q => [q.x, q.z, q.y, q.got]), escortNpc: step && step.npc, mid: curId() }; },
   teleport(x, z, y = 0) { cat.p.set(x, y, z); cat.vy = 0; },
-  next: () => nextLine(), input, extras: X, playExtras, setState: v => { state = v; }, newGame, startMission, missionIndex: MI, isFree: (x, z) => !blocked(x, z, 0), save: () => save, setYaw: v => { camYaw = v; },
+  next: () => nextLine(), input, extras: X, askNew, sound: Sound, setState: v => { state = v; }, newGame, startMission, missionIndex: MI, isFree: (x, z) => !blocked(x, z, 0), save: () => save, setYaw: v => { camYaw = v; },
 };

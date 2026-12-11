@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
         });
         web.loadUrl("https://" + HOST + "/index.html");
         updater = new Updater(this);
+        updater.greetIfUpdated();
         if (!updater.handle(getIntent())) updater.check(false);
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); if (updater != null) updater.handle(intent); }
@@ -85,5 +86,11 @@ public final class MainActivity extends Activity {
             @Override public void onReceiveValue(String result) { if (!"false".equals(result)) moveTaskToBack(true); }
         });
     }
+    // al salir del juego se instala la actualización preparada; se espera unos segundos para que el guardado
+    // llegue a disco y para no instalar por un vistazo rápido a "Recientes"
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable commitLater = new Runnable() { @Override public void run() { if (updater != null) updater.commitStaged(); } };
+    @Override protected void onStart() { super.onStart(); later.removeCallbacks(commitLater); }
+    @Override protected void onStop() { later.postDelayed(commitLater, 6000); super.onStop(); }
     @Override protected void onDestroy() { if (web != null) { web.stopLoading(); web.destroy(); } super.onDestroy(); }
 }

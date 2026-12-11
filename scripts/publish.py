@@ -45,13 +45,11 @@ commit = api(f'repos/{REPO}/git/commits', {'message': f'Cookie {VERSION}: juego 
 api(f'repos/{REPO}/git/refs/heads/{branch}', {'sha': commit['sha'], 'force': False}, method='PATCH')
 notes = (f'Cookie {VERSION}. Android 8.0 o superior. Sin anuncios; solo usa Internet para buscar actualizaciones.\n\n'
          'Novedades:\n'
-         '- 7 vecinos nuevos por la ciudad. Si llevan un 🎁 encima tienen un regalo para Cookie; si llevan un ! tienen un encargo.\n'
-         '- Armario (botón 👕): 14 prendas para Cookie (gorras, gafas, lazos, capa, corona...). Algunas se compran con golosinas 🍣.\n'
-         '- 10 encargos de los vecinos: buscar, repartir, carreras con tiempo y hasta atrapar un hámster.\n'
-         '- Rescates que aparecen solos: gatitos en árboles, en cajas o en el estanque, un pollito caído del nido y perritos perdidos.\n'
-         '- Poderes que se ganan con la historia: doble salto, cazar ratones y mariposas, turbo, olfato y un maullido que asusta a Bruto.\n'
-         '- Si ya terminaste la historia, en el menú sale "Capítulos nuevos" para jugar solo los 4 capítulos que añadimos, sin repetir el resto.\n'
-         '- Tu partida anterior se conserva.\n\n'
+         '- "Nueva partida" ya empieza de verdad desde cero (antes no hacía nada si tenías progreso).\n'
+         '- La historia va toda seguida: los capítulos nuevos están en su sitio y ya no hay botón aparte.\n'
+         '- Música de fondo nueva, con melodía propia para el menú, los paseos, los momentos tristes y los de peligro.\n'
+         '- Actualizaciones automáticas: en Android 12 o superior Cookie se descarga sola y se instala al salir del juego.\n'
+         '- Tu partida se conserva.\n\n'
          'APK firmada; puedes comprobarla con SHA256SUMS.txt.')
 if gh('api', f'repos/{REPO}/releases/tags/{TAG}', ok=True): sys.exit(f'STOP: release {TAG} already exists; bump versionName')
 api(f'repos/{REPO}/releases', {'tag_name': TAG, 'target_commitish': commit['sha'], 'name': f'Cookie {VERSION}',

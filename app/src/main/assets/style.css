@@ -105,3 +105,9 @@ button{font:inherit;cursor:pointer;border:0}
 .wStats{margin:12px 0;opacity:.85;font-size:14px;text-align:center}
 #ward .btn{display:block;margin:0 auto;min-width:200px;padding:11px 24px;border-radius:999px;background:#ffd166;color:#2d2336;font-size:18px;font-weight:bold}
 @media (max-height:420px){#btnTurbo,#btnSniff{width:54px;height:54px;font-size:20px}#btnTurbo{bottom:118px}#btnSniff{bottom:96px;right:100px}#side{top:78px}}
+/* 1.2.1: confirmación de partida nueva */
+#ask{position:fixed;inset:0;background:rgba(10,8,25,.78);display:none;align-items:center;justify-content:center;z-index:20}
+#ask.on{display:flex}
+#ask .card{max-width:min(460px,90vw)}
+#ask p{font-size:16px;opacity:.9}
+#ask #askNo{font-size:16px;padding:9px 18px;background:#fff6;box-shadow:none}

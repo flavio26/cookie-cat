@@ -24,8 +24,11 @@ import org.json.JSONObject;
 
 /**
  * Actualizador desde GitHub Releases. Al abrir la app comprueba (como mucho cada 3 h) si hay una versión
- * más nueva; si el jugador acepta, descarga la APK en una sesión de PackageInstaller, verifica su SHA-256
- * contra SHA256SUMS.txt y Android muestra la pantalla "Instalar". Sin red no hace nada.
+ * más nueva. Descarga la APK en una sesión de PackageInstaller y verifica su SHA-256 contra SHA256SUMS.txt.
+ * - Android 12+ con permiso de instalar: modo automático. Descarga en segundo plano sin preguntar y deja la
+ *   sesión preparada; se instala sola (sin pantalla "Instalar") cuando el jugador sale del juego (onStop).
+ * - Resto de casos, o si el modo automático falló: diálogo "Actualizar / Más tarde" y pantalla de Android.
+ * Sin red no hace nada.
  */
 final class Updater {
     static final String ACTION_STATUS = "com.flavio26.cookie.INSTALL_STATUS";
@@ -55,6 +58,7 @@ final class Updater {
                 prefs.edit().putLong("lastCheck", System.currentTimeMillis()).apply();
                 if (rel.optBoolean("draft") || rel.optBoolean("prerelease")) { done(manual, null); return; }
                 final String tag = rel.optString("tag_name");
+                dropStaleStaged(tag);
                 if (!UpdateLogic.isNewer(tag, localVersion())) { done(manual, "Ya tienes la última versión (" + localVersion() + ")"); return; }
                 JSONArray as = rel.optJSONArray("assets");
                 String apk = null, sums = null, name = null;
@@ -65,6 +69,11 @@ final class Updater {
                 }
                 if (apk == null || sums == null) { done(manual, null); return; }
                 apkUrl = apk; sumsUrl = sums; apkName = name; remoteVersion = tag.replaceFirst("^[vV]", "");
+                if (prefs.getInt("stagedId", -1) >= 0) { done(manual, "Cookie " + remoteVersion + " ya está descargada: se instalará al salir del juego"); return; }
+                if (UpdateLogic.silentOk(Build.VERSION.SDK_INT, a.getPackageManager().canRequestPackageInstalls(), prefs.getBoolean("silentFailed", false))) {
+                    stage();
+                    return;
+                }
                 final String notes = UpdateLogic.notes(rel.optString("body"));
                 ui.post(new Runnable() { @Override public void run() { busy = false; offer(notes); } });
             } catch (Exception e) { done(manual, manual ? "No se pudo comprobar (¿sin conexión?)" : null); }
@@ -110,27 +119,11 @@ final class Updater {
         new Thread(new Runnable() { @Override public void run() {
             PackageInstaller.Session session = null;
             try {
-                String expected = UpdateLogic.expectedSha(new String(get(sumsUrl, 16 * 1024), "UTF-8"), apkName);
-                if (expected == null) throw new Exception("Falta la huella SHA-256 de la descarga");
                 PackageInstaller pi = a.getPackageManager().getPackageInstaller();
-                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-                params.setAppPackageName(a.getPackageName());
-                int id = pi.createSession(params);
+                int id = pi.createSession(params(false));
+                prefs.edit().putInt("dialogSessionId", id).apply();
                 session = pi.openSession(id);
-                HttpURLConnection c = open(apkUrl);
-                long total = c.getContentLengthLong();
-                MessageDigest md = MessageDigest.getInstance("SHA-256");
-                try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("cookie.apk", 0, total > 0 ? total : -1)) {
-                    byte[] buf = new byte[64 * 1024]; long got = 0; int n, lastPct = -1;
-                    while ((n = in.read(buf)) > 0) {
-                        if ((got += n) > 200L * 1024 * 1024) throw new Exception("Descarga demasiado grande");
-                        md.update(buf, 0, n); out.write(buf, 0, n);
-                        final int pct = total > 0 ? (int) (got * 100 / total) : -1;
-                        if (pct != lastPct) { lastPct = pct; final long g = got; ui.post(new Runnable() { @Override public void run() { if (progress != null) progress.setMessage(pct >= 0 ? pct + " %" : (g / 1024) + " KB"); } }); }
-                    }
-                    session.fsync(out);
-                } finally { c.disconnect(); }
-                if (!UpdateLogic.hex(md.digest()).equals(expected)) throw new Exception("La descarga no coincide con la huella SHA-256");
+                write(session, true);
                 Intent cb = new Intent(a, MainActivity.class).setAction(ACTION_STATUS);
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                 session.commit(PendingIntent.getActivity(a, 7, cb, flags).getIntentSender());
@@ -143,14 +136,103 @@ final class Updater {
         }}).start();
     }
 
+    /** Modo automático (ya en un hilo de fondo): descarga y verifica sin preguntar; NO instala todavía. */
+    private void stage() {
+        PackageInstaller.Session session = null;
+        int id = -1;
+        try {
+            PackageInstaller pi = a.getPackageManager().getPackageInstaller();
+            id = pi.createSession(params(true));
+            session = pi.openSession(id);
+            write(session, false);
+            session.close(); session = null;
+            prefs.edit().putInt("stagedId", id).putString("stagedVersion", remoteVersion).apply();
+            final String v = remoteVersion;
+            ui.post(new Runnable() { @Override public void run() { busy = false; toast("🐱 Cookie " + v + " descargada. Se instalará sola cuando salgas del juego."); } });
+        } catch (Exception e) {
+            if (session != null) session.abandon();
+            else if (id >= 0) { try { a.getPackageManager().getPackageInstaller().abandonSession(id); } catch (Exception ignored) {} }
+            prefs.edit().putBoolean("silentFailed", true).apply(); // no volver a bajarla en silencio cada 3 h
+            done(false, null);
+        }
+    }
+
+    /** Llamar en onStop: si hay una actualización preparada, se instala ahora (el juego ya se guardó al pausar). */
+    synchronized void commitStaged() {
+        int id = prefs.getInt("stagedId", -1);
+        if (id < 0) return;
+        prefs.edit().remove("stagedId").remove("stagedVersion").apply();
+        PackageInstaller.Session session = null;
+        try {
+            PackageInstaller pi = a.getPackageManager().getPackageInstaller();
+            if (pi.getSessionInfo(id) == null) return;
+            session = pi.openSession(id);
+            Intent cb = new Intent(a, InstallReceiver.class).setAction(ACTION_STATUS);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            session.commit(PendingIntent.getBroadcast(a, 8, cb, flags).getIntentSender());
+            session.close();
+        } catch (Exception e) {
+            if (session != null) session.abandon();
+            prefs.edit().putBoolean("silentFailed", true).putLong("lastCheck", 0).apply();
+        }
+    }
+
+    /** Descarta una descarga preparada que ya no sirve (instalada, o hay otra versión más nueva). */
+    private synchronized void dropStaleStaged(String remoteTag) {
+        int id = prefs.getInt("stagedId", -1);
+        if (id < 0) return;
+        boolean exists = false;
+        try { exists = a.getPackageManager().getPackageInstaller().getSessionInfo(id) != null; } catch (Exception ignored) {}
+        if (exists && UpdateLogic.stagedUsable(prefs.getString("stagedVersion", null), remoteTag, localVersion())) return;
+        if (exists) { try { a.getPackageManager().getPackageInstaller().abandonSession(id); } catch (Exception ignored) {} }
+        prefs.edit().remove("stagedId").remove("stagedVersion").apply();
+    }
+
+    private PackageInstaller.SessionParams params(boolean auto) {
+        PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        p.setAppPackageName(a.getPackageName());
+        if (auto && Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        return p;
+    }
+
+    /** Descarga la APK dentro de la sesión y comprueba su SHA-256. */
+    private void write(PackageInstaller.Session session, boolean showProgress) throws Exception {
+        String expected = UpdateLogic.expectedSha(new String(get(sumsUrl, 16 * 1024), "UTF-8"), apkName);
+        if (expected == null) throw new Exception("Falta la huella SHA-256 de la descarga");
+        HttpURLConnection c = open(apkUrl);
+        long total = c.getContentLengthLong();
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("cookie.apk", 0, total > 0 ? total : -1)) {
+            byte[] buf = new byte[64 * 1024]; long got = 0; int n, lastPct = -1;
+            while ((n = in.read(buf)) > 0) {
+                if ((got += n) > 200L * 1024 * 1024) throw new Exception("Descarga demasiado grande");
+                md.update(buf, 0, n); out.write(buf, 0, n);
+                final int pct = total > 0 ? (int) (got * 100 / total) : -1;
+                if (showProgress && pct != lastPct) { lastPct = pct; final long g = got; ui.post(new Runnable() { @Override public void run() { if (progress != null) progress.setMessage(pct >= 0 ? pct + " %" : (g / 1024) + " KB"); } }); }
+            }
+            session.fsync(out);
+        } finally { c.disconnect(); }
+        if (!UpdateLogic.hex(md.digest()).equals(expected)) throw new Exception("La descarga no coincide con la huella SHA-256");
+    }
+
+    /** Al abrir: si la versión instalada cambió desde la última vez, avisa de que se actualizó. */
+    void greetIfUpdated() {
+        String now = localVersion(), before = prefs.getString("seenVersion", null);
+        prefs.edit().putString("seenVersion", now).apply();
+        if (before != null && UpdateLogic.isNewer(now, before)) { prefs.edit().remove("silentFailed").apply(); toast("🐱 ¡Cookie se ha actualizado a la " + now + "!"); }
+    }
+
     /** Llamar desde onNewIntent con el resultado de PackageInstaller. */
     @SuppressWarnings("deprecation")
     boolean handle(Intent i) {
         if (i == null || !ACTION_STATUS.equals(i.getAction())) return false;
+        // solo resultados de la sesión que abrimos nosotros (la Activity es pública)
+        int sid = i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -2);
+        if (sid < 0 || sid != prefs.getInt("dialogSessionId", -1)) return true;
         int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
-            if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); a.startActivity(confirm); }
+            if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); try { a.startActivity(confirm); } catch (Exception e) { toast("No se pudo abrir el instalador"); } }
         } else if (st != PackageInstaller.STATUS_SUCCESS) {
             String m = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             toast(st == PackageInstaller.STATUS_FAILURE_ABORTED ? "Actualización cancelada" : "No se pudo instalar" + (m != null ? ": " + m : ""));
