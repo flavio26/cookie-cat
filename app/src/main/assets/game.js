@@ -3,6 +3,7 @@ import { buildWorld, makeCat, makeDog, makeHuman, makePigeon, makeFish, makeCar,
 import { MISSIONS, SPEAKERS, P } from './story.js';
 import { Sound } from './audio.js';
 import { setAniso } from './textures.js';
+import { initExtras } from './extras.js';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'cookie.save.v1';
@@ -166,9 +167,10 @@ const DEFAULT_SAVE = () => ({ mi: 0, fish: [], star: false, bell: false, done: f
 let save = load();
 function load() { try { return Object.assign(DEFAULT_SAVE(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}')); } catch { return DEFAULT_SAVE(); } }
 function persist() { if (state !== 'title') save.pos = [cat.p.x, cat.p.y, cat.p.z]; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} }
-function applyFish() { for (const f of fishes) f.obj.visible = !save.fish.includes(f.id); $('fishN').textContent = save.fish.length; }
+function applyFish() { for (const f of fishes) f.obj.visible = !save.fish.includes(f.id); $('fishN').textContent = save.fish.length; if (X) X.refresh(); }
 
 // ---------- estado ----------
+let X = null;
 let state = 'title', mi = 0, si = 0, step = null, stepData = {}, dogOn = false;
 let focusNpc = null, focusYaw = null, starLook = 0;
 
@@ -196,6 +198,10 @@ const holdBtn = (id, fn) => { const b = $(id); b.addEventListener('pointerdown',
 holdBtn('btnJump', () => { input.jump = true; });
 holdBtn('btnMeow', () => meow());
 addEventListener('keydown', e => { input.keys[e.code] = true; if (state === 'dialog' && (e.code === 'Enter' || e.code === 'Space')) { nextLine(); return; } if (e.code === 'Space') input.jump = true; if (e.code === 'KeyE') meow(); });
+holdBtn('btnTurbo', () => X.turbo());
+holdBtn('btnSniff', () => X.sniff());
+$('btnWard').addEventListener('pointerdown', e => { e.stopPropagation(); }); $('btnWard').onclick = () => { Sound.unlock(); X.openWard(); };
+addEventListener('keydown', e => { if (e.code === 'KeyQ') X.turbo(); if (e.code === 'KeyF') X.sniff(); if (e.code === 'KeyR') { if (state === 'ward') X.closeWard(); else X.openWard(); } });
 addEventListener('keyup', e => { input.keys[e.code] = false; });
 
 // ---------- física ----------
@@ -211,7 +217,7 @@ function moveCat(dt) {
   // adelante = (fx,fz); derecha de cámara = (-fz, fx)
   let dx = fx * -iy + -fz * ix, dz = fz * -iy + fx * ix;
   const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-  const target = m > 0.08 ? m * 7.2 : 0;
+  const target = m > 0.08 ? m * 7.2 * X.speedMul() : 0;
   cat.speed += (target - cat.speed) * Math.min(1, dt * 8);
   if (m > 0.08) { const want = Math.atan2(dx, dz); let d = want - cat.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cat.yaw += d * Math.min(1, dt * 12); }
   const vx = Math.sin(cat.yaw) * cat.speed, vz = Math.cos(cat.yaw) * cat.speed;
@@ -220,10 +226,12 @@ function moveCat(dt) {
   const g = groundAt(cat.p.x, cat.p.z, cat.p.y);
   cat.coyote = cat.ground ? 0.12 : cat.coyote - dt;
   if (input.jump && cat.coyote > 0) { cat.vy = 8.4; cat.ground = false; cat.coyote = 0; Sound.jump(); }
+  else if (input.jump && !cat.ground && X.jumpAir()) { cat.vy = Math.max(cat.vy + 4, 8); Sound.jump(); }
   input.jump = false;
   if (cat.p.y > g + 0.01 || cat.vy > 0) { cat.vy -= 22 * dt; cat.p.y += cat.vy * dt; cat.ground = false; if (cat.p.y <= g) { cat.p.y = g; cat.vy = 0; cat.ground = true; } }
   else { cat.p.y = g; cat.vy = 0; cat.ground = true; }
   if (blocked(cat.p.x, cat.p.z, cat.p.y)) cat.p.y += 0.05; // nunca atascado dentro de algo
+  if (cat.ground) X.landed();
   // la cámara se recoloca detrás del gato poco a poco cuando anda (más fácil de jugar)
   if (m > 0.08 && camId === null) { camIdle += dt; if (camIdle > 0.6) { let d = cat.yaw - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * dt * 0.9 * m; } } else if (m <= 0.08) camIdle = 0;
 }
@@ -243,7 +251,7 @@ function placeSun(x, z) { sun.position.set(x + envCur.sunPos[0], envCur.sunPos[1
 
 // ---------- misiones ----------
 function startMission(i) {
-  mi = i; si = -1; dogOn = false; clearQuestItems();
+  mi = i; si = -1; dogOn = false; dialogCb = null; clearQuestItems();
   $('dialog').classList.remove('on'); clearInterval(typing); typing = null; focusNpc = null; focusYaw = null; starLook = 0;
   for (const n of Object.values(npcs)) { n.mode = 'idle'; n.lie = false; }
   if (i >= MISSIONS.length) { freeRoam(); return; }
@@ -254,20 +262,20 @@ function startMission(i) {
 }
 function nextStep() {
   si++; const steps = MISSIONS[mi].steps;
-  if (si >= steps.length) { startMission(mi + 1); return; }
+  if (si >= steps.length) { if (save.extra) return nextExtra(); startMission(mi + 1); return; }
   step = steps[si]; stepData = {};
   const s = step;
   switch (s.type) {
     case 'env': setEnv(s.time, s.rain); return nextStep();
     case 'place': for (const [id, n] of Object.entries(npcs)) { const p = s.npcs[id]; n.obj.visible = !!p; if (p) { n.p.set(p[0], 0, p[1]); n.mode = 'idle'; n.obj.position.copy(n.p); } } return nextStep();
     case 'cat': cat.p.set(s.pos[0], 0, s.pos[1]); cat.vy = 0; return nextStep();
-    case 'dog': dogOn = s.on; Sound.mood(s.on ? 'tense' : MISSIONS[mi].mood); return nextStep();
+    case 'dog': dogOn = s.on; if (s.on) X.cancel(); Sound.mood(s.on ? 'tense' : MISSIONS[mi].mood); return nextStep();
     case 'toast': toast(s.text); return nextStep();
     case 'chapter': showChapter(s.title, s.sub); return;
     case 'dialog': startDialog(s.lines); return;
     case 'fade': fadeOut(() => nextStep()); return;
     case 'effect': runEffect(s.name); return;
-    case 'end': showEnd(); return;
+    case 'end': if (save.extra) { save.extra = null; save.extraDone = true; } showEnd(); return;
     case 'collect': for (const it of s.items) questItems.push(makeQuestItem(s.kind, it[0], it[1], it[2])); setObjective(s.text + ` (0/${s.items.length})`); state = 'play'; return;
     case 'follow': { const n = npcs[s.npc]; n.mode = 'path'; n.path = s.path.slice(); setObjective(s.text); state = 'play'; return; }
     default: setObjective(s.text); state = 'play';
@@ -318,6 +326,9 @@ function updateNpcs(dt) {
     } else if (n.mode === 'follow') {
       if (toCat > 2.2) go(cat.p.x, cat.p.z, Math.min(8, 2 + toCat * 1.2)); else lookCat();
       if (toCat > 25) n.p.set(cat.p.x - Math.sin(cat.yaw) * 2, 0, cat.p.z - Math.cos(cat.yaw) * 2);
+    } else if (n.id === 'bruto' && n.scared > 0) {
+      n.scared -= dt; const ax = n.p.x - cat.p.x, az = n.p.z - cat.p.z, l = Math.hypot(ax, az) || 1;
+      if (l < 14) go(n.p.x + ax / l * 3, n.p.z + az / l * 3, 5.5); else lookCat();
     } else if (n.id === 'bruto' && dogOn) {
       const home = P.yard; const homeD = Math.hypot(cat.p.x - home[0], cat.p.z - home[1]);
       if (toCat < 13 && homeD < 34 && cat.p.y < 0.6 && cat.hurt <= 0 && state === 'play') { go(cat.p.x, cat.p.z, 5.1); if (Math.random() < dt * 1.5) Sound.bark(); if (toCat < 1.3) caught(); }
@@ -381,7 +392,7 @@ function updateAmbient(dt) {
 }
 
 function meow() {
-  if (state !== 'play') return; Sound.meow(1);
+  if (state !== 'play') return; Sound.meow(1); X.onMeow();
   for (const p of pigeons) if (p.fly <= 0 && Math.hypot(cat.p.x - p.obj.position.x, cat.p.z - p.obj.position.z) < 9) { p.fly = 9; p.vy = 4; p.dir = Math.random() * 6.28; }
   const near = walkers.find(w => w.obj.position.distanceTo(cat.p) < 6 && w.talk <= 0);
   if (near) { near.talk = 6; toast(['¡Ay, qué gatito más mono!', '¡Hola, bonito!', '¡Qué naranja eres!', 'Pobrecito, ¿tendrás hambre?', '¡Mira, mamá, un gato!'][Math.floor(Math.random() * 5)]); }
@@ -389,8 +400,8 @@ function meow() {
 }
 
 // ---------- diálogos, capítulos, efectos ----------
-let lines = [], li = 0, typing = null;
-function startDialog(ls) { lines = ls; li = 0; state = 'dialog'; $('dialog').classList.add('on'); joyId = null; input.x = input.y = 0; joyBase.classList.remove('on'); showLine(); }
+let lines = [], li = 0, typing = null, dialogCb = null;
+function startDialog(ls, cb) { lines = ls; dialogCb = cb || null; li = 0; state = 'dialog'; $('dialog').classList.add('on'); joyId = null; input.x = input.y = 0; joyBase.classList.remove('on'); showLine(); }
 function showLine() {
   const [who, text] = lines[li]; const S = SPEAKERS[who];
   $('dFace').textContent = S.face; $('dFace').style.background = S.color; $('dName').textContent = S.name; $('dName').style.display = S.name ? '' : 'none';
@@ -398,14 +409,14 @@ function showLine() {
   const el = $('dText'); el.textContent = ''; let i = 0; clearInterval(typing);
   typing = setInterval(() => { i += 2; el.textContent = text.slice(0, i); if (i >= text.length) { clearInterval(typing); typing = null; } }, 22);
   if (who === 'cookie') Sound.meow(text.includes('MIAAAAU') ? 0.8 : 1.15); else if (who === 'bruto') Sound.bark(); else if (who === 'bigotes' || who === 'luna' || who === 'mluna') Sound.meow(who === 'luna' ? 1.6 : 0.75); else Sound.blip();
-  const n = npcs[who]; focusNpc = n && n.obj.visible && n.obj.position.distanceTo(cat.p) < 16 ? n : null;
+  const n = npcs[who] || G.talkers[who]; focusNpc = n && n.obj.visible && n.obj.position.distanceTo(cat.p) < 16 ? n : null;
   if (focusNpc) { const dx = focusNpc.p.x - cat.p.x, dz = focusNpc.p.z - cat.p.z; cat.yaw = Math.atan2(dx, dz); focusYaw = Math.atan2(dx, dz) + Math.PI / 2.4; }
   else focusYaw = null;
 }
 function nextLine() {
   if (state !== 'dialog') return;
   if (typing) { clearInterval(typing); typing = null; $('dText').textContent = lines[li][1]; return; }
-  li++; if (li >= lines.length) { $('dialog').classList.remove('on'); focusNpc = null; focusYaw = null; state = 'play'; nextStep(); } else showLine();
+  li++; if (li >= lines.length) { $('dialog').classList.remove('on'); focusNpc = null; focusYaw = null; state = 'play'; const cb = dialogCb; dialogCb = null; if (cb) cb(); else nextStep(); } else showLine();
 }
 $('dialog').addEventListener('pointerdown', e => { e.stopPropagation(); Sound.unlock(); nextLine(); });
 function showChapter(t, s) { state = 'card'; $('chT').textContent = t; $('chS').textContent = s; const c = $('chapter'); c.classList.add('on'); Sound.chime(); setTimeout(() => { c.classList.remove('on'); setTimeout(() => { if (state === 'card') { state = 'play'; nextStep(); } }, 500); }, 2600); }
@@ -421,7 +432,7 @@ function runEffect(name) {
 let toastT = null;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 function bubble(t) { const b = $('bubble'); b.textContent = t; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 900); }
-function showEnd() { state = 'end'; save.done = true; persist(); $('endFish').textContent = `Pescaditos encontrados: ${save.fish.length}/40`; $('end').classList.add('on'); Sound.mood('joy'); }
+function showEnd() { state = 'end'; save.done = true; persist(); refreshExtraBtns(); $('endFish').textContent = `Pescaditos encontrados: ${save.fish.length}/40`; $('end').classList.add('on'); Sound.mood('joy'); }
 function freeRoam() {
   mi = MISSIONS.length; step = null; state = 'play'; setEnv('day', false); save.mi = mi; save.mid = 'free'; persist();
   for (const [id, n] of Object.entries(npcs)) { n.obj.visible = ['lucia', 'mama', 'papa', 'bruto', 'luna', 'mluna'].includes(id); n.mode = 'idle'; }
@@ -429,16 +440,24 @@ function freeRoam() {
   $('mTitle').textContent = 'Modo libre: Cookie ya tiene hogar 🏡'; $('mObj').textContent = 'Explora la ciudad y encuentra todos los pescaditos'; Sound.mood('joy');
 }
 $('endFree').onclick = () => { $('end').classList.remove('on'); freeRoam(); };
+// capítulos nuevos para quien ya terminó la historia (sin repetir el resto)
+const EXTRA_IDS = ['carmen', 'ladron', 'bruto_hogar', 'estrella'];
+function refreshExtraBtns() { const show = save.done && !save.extraDone; $('btnExtra').style.display = show ? '' : 'none'; $('endExtra').style.display = show ? '' : 'none'; }
+function playExtras() { save.extra = EXTRA_IDS.slice(); cookie.userData.bell.visible = true; state = 'play'; toast('✨ Capítulos nuevos: ' + EXTRA_IDS.length); startMission(MI(save.extra[0])); }
+function nextExtra() { save.extra.shift(); if (save.extra.length) startMission(MI(save.extra[0])); else { save.extra = null; save.extraDone = true; freeRoam(); toast('¡Has visto todos los capítulos nuevos! 🧡'); } }
+$('endExtra').onclick = () => { Sound.unlock(); $('end').classList.remove('on'); playExtras(); };
+$('btnExtra').onclick = () => { Sound.unlock(); hideTitle(); applyFish(); camPos.set(cat.p.x, 6, cat.p.z - 8); playExtras(); };
 $('endNew').onclick = () => { $('end').classList.remove('on'); newGame(); };
 
 // ---------- menú ----------
 function hideTitle() { $('title').classList.remove('on'); $('hud').classList.add('on'); }
-function newGame() { const snd = save.sound; save = DEFAULT_SAVE(); save.sound = snd; cookie.userData.bell.visible = false; applyFish(); cat.p.set(P.start[0], 0, P.start[1]); cat.yaw = Math.PI; camYaw = Math.PI; camPos.set(cat.p.x, 6, cat.p.z + 8); state = 'play'; hideTitle(); startMission(0); }
+function newGame() { const snd = save.sound, ox = save.x; save = DEFAULT_SAVE(); save.sound = snd; if (ox) save.x = { treats: ox.treats, owned: ox.owned, equip: ox.equip, rescues: ox.rescues, hunted: ox.hunted }; cookie.userData.bell.visible = false; applyFish(); cat.p.set(P.start[0], 0, P.start[1]); cat.yaw = Math.PI; camYaw = Math.PI; camPos.set(cat.p.x, 6, cat.p.z + 8); state = 'play'; hideTitle(); startMission(0); }
 function continueGame() { hideTitle(); applyFish(); const sm = savedMission(); cookie.userData.bell.visible = save.bell || sm > MI('adios'); state = 'play'; if (save.pos) cat.p.set(...save.pos); else cat.p.set(P.start[0], 0, P.start[1]); camPos.set(cat.p.x, 6, cat.p.z - 8); camYaw = 0; startMission(sm); }
 function savedMission() { if (save.mid === 'free') return MISSIONS.length; if (save.mid && MI(save.mid) >= 0) return MI(save.mid); const old = OLD_IDS[save.mi]; return old ? MI(old) : (save.mi >= OLD_IDS.length ? MISSIONS.length : 0); }
 $('btnNew').onclick = () => { Sound.unlock(); if ((save.mi > 0 || save.done) && !confirm('¿Empezar una partida nueva? Se perderá el progreso.')) return; newGame(); };
 $('btnCont').onclick = () => { Sound.unlock(); continueGame(); };
 if (save.mi > 0 || save.done) $('btnCont').style.display = '';
+refreshExtraBtns();
 const sndBtns = [$('btnSound'), $('pSound')];
 function refreshSound() { Sound.enabled = save.sound; Sound.apply(); sndBtns.forEach(b => b.textContent = save.sound ? '🔊 Sonido: Sí' : '🔇 Sonido: No'); }
 sndBtns.forEach(b => b.onclick = () => { save.sound = !save.sound; refreshSound(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} Sound.unlock(); });
@@ -450,9 +469,17 @@ $('btnPause').onclick = pause; $('pResume').onclick = resume;
 $('pRestart').onclick = () => { $('pause').classList.remove('on'); $('dialog').classList.remove('on'); clearInterval(typing); typing = null; state = 'play'; Sound.resume(); if (mi < MISSIONS.length) startMission(mi); };
 $('pTitle').onclick = () => { $('pause').classList.remove('on'); $('dialog').classList.remove('on'); persist(); state = 'title'; $('hud').classList.remove('on'); $('title').classList.add('on'); $('btnCont').style.display = ''; Sound.resume(); Sound.mood('title'); };
 addEventListener('cookie-pause', () => { persist(); pause(); });
-addEventListener('cookie-back', e => { if (state === 'title') return; e.preventDefault(); if (state === 'pause') resume(); else pause(); });
+addEventListener('cookie-back', e => { if (state === 'title') return; e.preventDefault(); if (state === 'ward') { X.closeWard(); return; } if (state === 'pause') resume(); else pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(); pause(); } });
 setInterval(() => { if (state === 'play') persist(); }, 5000);
+
+// ---------- contenido secundario (1.2.0) ----------
+const G = {
+  scene, cat, cookie, Sound, mat, makeHuman, makeCat, makeDog, animate, makeQuestItem, burst, toast, persist,
+  save: () => save, mi: () => mi, mid: () => save.mid, MI, state: () => state, setState: v => { state = v; }, camYaw: () => camYaw, dogOn: () => dogOn,
+  stepType: () => step && step.type, SPEAKERS, talkers: {}, npcs, fishes, isFree: (x, z) => !blocked(x, z, 0), trees: world.trees, startDialog,
+};
+X = initExtras(G);
 
 // ---------- bucle ----------
 let last = performance.now(), frames = 0, fpsT = 0, fps = 60, titleA = 0;
@@ -475,6 +502,7 @@ function loop(now) {
   const sad = mi < MISSIONS.length && MISSIONS[mi].mood === 'sad' && !(mi === 0 && si >= 8);
   animate(cookie, dt, state === 'play' ? cat.speed : 0, { air: !cat.ground, sad, happy: state === 'card', sit: state === 'dialog' || state === 'card' });
   updateNpcs(dt); updateAmbient(dt); updateParts(dt);
+  if (state === 'play' || state === 'dialog' || state === 'ward') X.update(dt);
   let focus = null;
   if (state === 'dialog' && focusNpc) focus = tv.set((cat.p.x + focusNpc.p.x) / 2, 1.2, (cat.p.z + focusNpc.p.z) / 2);
   else if (state === 'dialog' || state === 'card') focus = tv.set(cat.p.x, cat.p.y + 0.9, cat.p.z);
@@ -491,5 +519,5 @@ $('loading').remove();
 window.__cookie = {
   get state() { return { state, mi, si, step: step && step.type, cat: [cat.p.x, cat.p.y, cat.p.z], fish: save.fish.length, fps, npcs: Object.fromEntries(Object.entries(npcs).map(([k, n]) => [k, { vis: n.obj.visible, p: [n.p.x, n.p.z], mode: n.mode }])), target: targetPos(), quest: questItems.map(q => [q.x, q.z, q.y, q.got]), escortNpc: step && step.npc, mid: curId() }; },
   teleport(x, z, y = 0) { cat.p.set(x, y, z); cat.vy = 0; },
-  next: () => nextLine(), input, newGame, startMission, missionIndex: MI, isFree: (x, z) => !blocked(x, z, 0), save: () => save, setYaw: v => { camYaw = v; },
+  next: () => nextLine(), input, extras: X, playExtras, setState: v => { state = v; }, newGame, startMission, missionIndex: MI, isFree: (x, z) => !blocked(x, z, 0), save: () => save, setYaw: v => { camYaw = v; },
 };

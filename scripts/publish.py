@@ -45,10 +45,13 @@ commit = api(f'repos/{REPO}/git/commits', {'message': f'Cookie {VERSION}: juego 
 api(f'repos/{REPO}/git/refs/heads/{branch}', {'sha': commit['sha'], 'force': False}, method='PATCH')
 notes = (f'Cookie {VERSION}. Android 8.0 o superior. Sin anuncios; solo usa Internet para buscar actualizaciones.\n\n'
          'Novedades:\n'
-         '- 4 misiones nuevas (13 en total): Doña Carmen y su gaviota, el ladrón del mercado, un hogar para Bruto y un epílogo bajo las estrellas.\n'
-         '- Gráficos más realistas: adoquín, baldosas, asfalto, césped con hierba que se mueve con el viento, fachadas de ladrillo y un Cookie atigrado con pelaje nuevo.\n'
-         '- Actualización automática: a partir de esta versión el juego avisa cuando hay una nueva y la instala con un toque.\n'
-         '- Tu partida de la 1.0.0 se conserva.\n\n'
+         '- 7 vecinos nuevos por la ciudad. Si llevan un 🎁 encima tienen un regalo para Cookie; si llevan un ! tienen un encargo.\n'
+         '- Armario (botón 👕): 14 prendas para Cookie (gorras, gafas, lazos, capa, corona...). Algunas se compran con golosinas 🍣.\n'
+         '- 10 encargos de los vecinos: buscar, repartir, carreras con tiempo y hasta atrapar un hámster.\n'
+         '- Rescates que aparecen solos: gatitos en árboles, en cajas o en el estanque, un pollito caído del nido y perritos perdidos.\n'
+         '- Poderes que se ganan con la historia: doble salto, cazar ratones y mariposas, turbo, olfato y un maullido que asusta a Bruto.\n'
+         '- Si ya terminaste la historia, en el menú sale "Capítulos nuevos" para jugar solo los 4 capítulos que añadimos, sin repetir el resto.\n'
+         '- Tu partida anterior se conserva.\n\n'
          'APK firmada; puedes comprobarla con SHA256SUMS.txt.')
 if gh('api', f'repos/{REPO}/releases/tags/{TAG}', ok=True): sys.exit(f'STOP: release {TAG} already exists; bump versionName')
 api(f'repos/{REPO}/releases', {'tag_name': TAG, 'target_commitish': commit['sha'], 'name': f'Cookie {VERSION}',

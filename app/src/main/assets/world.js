@@ -294,7 +294,9 @@ export function buildWorld(scene) {
   const dirt = texMat(dirtTex());
   const path = mesh(uvs(new THREE.PlaneGeometry(4, 58), 1, 14.5), dirt, -30, 0.05, -42, scene); path.rotation.x = -Math.PI / 2;
   const path2 = mesh(uvs(new THREE.PlaneGeometry(58, 4), 14.5, 1), dirt, -42, 0.05, -30, scene); path2.rotation.x = -Math.PI / 2;
+  const trees = [];
   const tree = (x, z, s = 1, col = 0x4f9d4a) => {
+    trees.push([x, z, s]);
     mesh(new THREE.CylinderGeometry(0.25 * s, 0.35 * s, 3 * s, 7), mat(0x7a5230), x, 1.5 * s, z, scene).castShadow = true;
     const c = mesh(new THREE.IcosahedronGeometry(1.8 * s, 0), mat(col, { flatShading: true }), x, 3.6 * s, z, scene); c.castShadow = true;
     mesh(new THREE.IcosahedronGeometry(1.3 * s, 0), mat(col + 0x101005, { flatShading: true }), x + 0.8 * s, 4.3 * s, z + 0.3, scene).castShadow = true;
@@ -348,7 +350,7 @@ export function buildWorld(scene) {
     { x1: -71, x2: -13, z1: -71, z2: -13, skip: (x, z) => Math.abs(x + 30) < 2.4 || Math.abs(z + 30) < 2.4 || Math.hypot(x + 48, z + 22) < 6.6 || Math.hypot(x + 30, z + 49.5) < 2 },
     { x1: 86.5, x2: 123.5, z1: -123.5, z2: -88.5, skip: (x, z) => (Math.abs(x - 105) < 1.4 && z > -100.6) || (Math.abs(x - 105) < 7.3 && Math.abs(z + 106) < 5.8) },
   ]);
-  return { colliders, windowMats, lampMat, water, grass: grassBlades };
+  return { colliders, windowMats, lampMat, water, grass: grassBlades, trees };
 }
 
 // Briznas de hierba 3D (instanciadas) con balanceo por viento en el shader.

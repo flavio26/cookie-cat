@@ -14,7 +14,7 @@ JAVA = Path(os.environ['JAVA_HOME']) / 'bin'
 TOOLS = Path(os.environ['ANDROID_BUILD_TOOLS'])
 ANDROID = Path(os.environ['ANDROID_JAR'])
 KEY = Path(os.environ['COOKIE_KEYSTORE'])
-required_assets = ['index.html', 'style.css', 'three.module.min.js', 'story.js', 'world.js', 'game.js', 'audio.js', 'textures.js']
+required_assets = ['index.html', 'style.css', 'three.module.min.js', 'story.js', 'world.js', 'game.js', 'audio.js', 'textures.js', 'side.js', 'extras.js']
 if not all((SRC/'assets'/name).is_file() for name in required_assets):
     sys.exit('Missing required UI assets; refusing to build an incomplete APK.')
 if not os.environ.get('COOKIE_STORE_PASS') or not KEY.exists():
