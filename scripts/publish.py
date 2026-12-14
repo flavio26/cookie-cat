@@ -44,11 +44,14 @@ commit = api(f'repos/{REPO}/git/commits', {'message': f'Cookie {VERSION}: juego 
     'tree': newtree['sha'], 'parents': [parent]})
 api(f'repos/{REPO}/git/refs/heads/{branch}', {'sha': commit['sha'], 'force': False}, method='PATCH')
 notes = (f'Cookie {VERSION}. Android 8.0 o superior. Sin anuncios; solo usa Internet para buscar actualizaciones.\n\n'
-         'Novedades:\n'
-         '- "Nueva partida" ya empieza de verdad desde cero (antes no hacía nada si tenías progreso).\n'
-         '- La historia va toda seguida: los capítulos nuevos están en su sitio y ya no hay botón aparte.\n'
-         '- Música de fondo nueva, con melodía propia para el menú, los paseos, los momentos tristes y los de peligro.\n'
-         '- Actualizaciones automáticas: en Android 12 o superior Cookie se descarga sola y se instala al salir del juego.\n'
+         'Novedades (Acto 2: El héroe del barrio):\n'
+         '- 12 misiones nuevas y 4 zonas: los Tejados, el Puerto, las Alcantarillas y el Bosque, con puertas que se abren con la historia.\n'
+         '- 4 guaridas con puzles de cajas, llave, cerradura y un jefe (el palomar, el faro, la cloaca y la madriguera).\n'
+         '- Poderes nuevos: trepar por la hiedra, nadar, luz en la oscuridad y planear.\n'
+         '- Vidas de gato (hasta 9), sin game over.\n'
+         '- La plaza: tablón de encargos, eventos (tormenta, carrera contra Garra, mercado del finde) y amistad con los vecinos.\n'
+         '- 20 huellas doradas y 12 fotos de Bigotes con un final secreto.\n'
+         '- Diario (botón 📔 o tecla J) y porcentaje completado en el menú.\n'
          '- Tu partida se conserva.\n\n'
          'APK firmada; puedes comprobarla con SHA256SUMS.txt.')
 if gh('api', f'repos/{REPO}/releases/tags/{TAG}', ok=True): sys.exit(f'STOP: release {TAG} already exists; bump versionName')

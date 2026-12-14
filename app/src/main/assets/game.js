@@ -1,9 +1,13 @@
 import * as THREE from './three.module.min.js';
 import { buildWorld, makeCat, makeDog, makeHuman, makePigeon, makeFish, makeCar, animate, mat, rng } from './world.js';
-import { MISSIONS, SPEAKERS, P } from './story.js';
+import { MISSIONS as MISSIONS1, SPEAKERS, P } from './story.js';
 import { Sound } from './audio.js';
 import { setAniso } from './textures.js';
 import { initExtras } from './extras.js';
+import { MISSIONS2, SPEAKERS2 } from './story2.js';
+import { buildAct2World } from './act2world.js';
+import { initAct2, questMesh, HUB_NPCS } from './act2.js';
+const MISSIONS = MISSIONS1.concat(MISSIONS2); Object.assign(SPEAKERS, SPEAKERS2);
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'cookie.save.v1';
@@ -36,6 +40,7 @@ function degrade() {
   else if (quality === 1) { quality = 0; renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => m.needsUpdate = true); }); }
 }
 const COL = world.colliders;
+const W2 = buildAct2World(scene, COL);
 
 // cielo nocturno
 const starGeo = new THREE.BufferGeometry(); const sp = []; const SR = rng(7);
@@ -100,7 +105,15 @@ addNpc('pesc', makeHuman({ shirt: 0xf1faee, pants: 0x2a9d8f, hair: 0x222222 }));
 addNpc('bruto', makeDog());
 addNpc('abuela', makeHuman({ shirt: 0x9b5de5, pants: 0x4a4e69, hair: 0xdddddd, long: true, skirt: true, scale: 0.92 }));
 { const gull = makePigeon(); gull.children.forEach(m => { if (m.material && m.material.color.getHex() === 0x8e9aaf) m.material = mat(0xf5f7fa); }); gull.scale.setScalar(2.4); addNpc('gaviota', gull, { bird: true }); }
+// Acto 2
+{ const pal = makePigeon(); pal.scale.setScalar(3.2); addNpc('palomo', pal, { bird: true }); }
+addNpc('garra', makeCat({ body: 0x4a4e57, stripe: 0x2b2d33, belly: 0x8d8f94, eye: 0xf6c445, scale: 1.12 }));
+addNpc('farero', makeHuman({ shirt: 0x1d3557, pants: 0x3a3a3a, hair: 0xeeeeee, scale: 0.95 }));
+{ const r = makeCat({ body: 0x7d7d7d, stripe: 0x5a5a5a, belly: 0xbdbdbd, eye: 0xff2d2d, scale: 0.5, stripes: false }); addNpc('reyrata', r); }
+addNpc('zorrito', makeCat({ body: 0xe76f51, stripe: 0xc4553a, belly: 0xfff1e6, eye: 0x3a2a1a, scale: 0.55, stripes: false }));
+addNpc('mzorra', makeCat({ body: 0xd9653b, stripe: 0xb5502e, belly: 0xfff1e6, eye: 0x3a2a1a, scale: 0.95, stripes: false }));
 const MI = id => MISSIONS.findIndex(m => m.id === id);
+let A = null;
 const OLD_IDS = ['prologo', 'barriga', 'bigotes', 'luna', 'banco', 'bufanda', 'adios', 'tormenta', 'camino'];
 const curId = () => (MISSIONS[mi] || {}).id;
 
@@ -151,6 +164,7 @@ const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.12, 8, 30), new THREE
 const questItems = [];
 function posterTex() { const cv = document.createElement('canvas'); cv.width = 128; cv.height = 160; const x = cv.getContext('2d'); x.fillStyle = '#fffdf3'; x.fillRect(0, 0, 128, 160); x.fillStyle = '#d62828'; x.font = 'bold 15px sans-serif'; x.textAlign = 'center'; x.fillText('¿HAS VISTO', 64, 22); x.fillText('A COOKIE?', 64, 40); x.fillStyle = '#f28c28'; x.beginPath(); x.arc(64, 90, 30, 0, 7); x.fill(); x.beginPath(); x.moveTo(38, 75); x.lineTo(44, 50); x.lineTo(56, 64); x.moveTo(90, 75); x.lineTo(84, 50); x.lineTo(72, 64); x.fill(); x.fillStyle = '#222'; x.fillRect(52, 84, 6, 8); x.fillRect(70, 84, 6, 8); x.font = '12px sans-serif'; x.fillText('Le queremos en casa', 64, 140); x.fillText('— Lucía ♥', 64, 155); return new THREE.CanvasTexture(cv); }
 function makeQuestItem(kind, x, z, y) {
+  const qm = questMesh(kind); if (qm) { qm.position.set(x, y || 0, z); scene.add(qm); return { obj: qm, kind, x, z, y: y || 0, got: false }; }
   const g = new THREE.Group();
   if (kind === 'fishq') { const f = makeFish(0xffb703); f.scale.setScalar(1.5); f.position.y = 0.7; g.add(f); }
   else if (kind === 'scarf') { const s = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.12, 6, 14), mat(0xd62828, { emissive: 0xd62828, emissiveIntensity: 0.3 })); s.position.y = 0.4; g.add(s); const t = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.08), mat(0xd62828)); t.position.set(0.3, 0.2, 0); t.rotation.z = 0.5; g.add(t); }
@@ -175,7 +189,7 @@ let state = 'title', mi = 0, si = 0, step = null, stepData = {}, dogOn = false;
 let focusNpc = null, focusYaw = null, starLook = 0;
 
 // ---------- entrada ----------
-const input = { x: 0, y: 0, jump: false, keys: {} };
+const input = { x: 0, y: 0, jump: false, jumpHeld: false, keys: {} };
 let joyId = null, joyO = [0, 0], camId = null, camLast = [0, 0], camIdle = 0;
 let camYaw = Math.PI, camPitch = 0.32;
 const camDist = 7.5;
@@ -195,14 +209,16 @@ stage.addEventListener('pointermove', e => {
 const endPtr = e => { if (e.pointerId === joyId) { joyId = null; input.x = input.y = 0; joyBase.classList.remove('on'); } if (e.pointerId === camId) camId = null; };
 stage.addEventListener('pointerup', endPtr); stage.addEventListener('pointercancel', endPtr);
 const holdBtn = (id, fn) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sound.unlock(); b.classList.add('down'); fn(); }); const up = () => b.classList.remove('down'); b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); };
-holdBtn('btnJump', () => { input.jump = true; });
+holdBtn('btnJump', () => { input.jump = true; input.jumpHeld = true; });
+{ const bj = $('btnJump'), rel = () => { input.jumpHeld = false; }; bj.addEventListener('pointerup', rel); bj.addEventListener('pointerleave', rel); bj.addEventListener('pointercancel', rel); }
 holdBtn('btnMeow', () => meow());
-addEventListener('keydown', e => { input.keys[e.code] = true; if (state === 'dialog' && (e.code === 'Enter' || e.code === 'Space')) { nextLine(); return; } if (e.code === 'Space') input.jump = true; if (e.code === 'KeyE') meow(); });
+addEventListener('keydown', e => { input.keys[e.code] = true; if (state === 'dialog' && (e.code === 'Enter' || e.code === 'Space')) { nextLine(); return; } if (e.code === 'Space') { input.jump = true; input.jumpHeld = true; } if (e.code === 'KeyE') meow(); if (e.code === 'KeyJ' && A) { if (state === 'ward') X.closeWard(); else A.openDiary(); } });
+$('btnDiary').addEventListener('pointerdown', e => { e.stopPropagation(); }); $('btnDiary').onclick = () => { Sound.unlock(); if (A) A.openDiary(); };
 holdBtn('btnTurbo', () => X.turbo());
 holdBtn('btnSniff', () => X.sniff());
 $('btnWard').addEventListener('pointerdown', e => { e.stopPropagation(); }); $('btnWard').onclick = () => { Sound.unlock(); X.openWard(); };
 addEventListener('keydown', e => { if (e.code === 'KeyQ') X.turbo(); if (e.code === 'KeyF') X.sniff(); if (e.code === 'KeyR') { if (state === 'ward') X.closeWard(); else X.openWard(); } });
-addEventListener('keyup', e => { input.keys[e.code] = false; });
+addEventListener('keyup', e => { input.keys[e.code] = false; if (e.code === 'Space') input.jumpHeld = false; });
 
 // ---------- física ----------
 const RAD = 0.42;
@@ -217,21 +233,23 @@ function moveCat(dt) {
   // adelante = (fx,fz); derecha de cámara = (-fz, fx)
   let dx = fx * -iy + -fz * ix, dz = fz * -iy + fx * ix;
   const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-  const target = m > 0.08 ? m * 7.2 * X.speedMul() : 0;
+  const target = m > 0.08 ? m * 7.2 * X.speedMul() * (A ? A.speedMul() : 1) : 0;
   cat.speed += (target - cat.speed) * Math.min(1, dt * 8);
   if (m > 0.08) { const want = Math.atan2(dx, dz); let d = want - cat.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); cat.yaw += d * Math.min(1, dt * 12); }
   const vx = Math.sin(cat.yaw) * cat.speed, vz = Math.cos(cat.yaw) * cat.speed;
-  const nx = cat.p.x + vx * dt; if (!blocked(nx, cat.p.z, cat.p.y)) cat.p.x = nx;
-  const nz = cat.p.z + vz * dt; if (!blocked(cat.p.x, nz, cat.p.y)) cat.p.z = nz;
+  const nx = cat.p.x + vx * dt; if (!blocked(nx, cat.p.z, cat.p.y)) cat.p.x = nx; else if (A && A.push(nx, cat.p.z, cat.p.y, vx * dt, 0) && !blocked(nx, cat.p.z, cat.p.y)) cat.p.x = nx; else if (A) A.climb(nx, cat.p.z, cat.p.y);
+  const nz = cat.p.z + vz * dt; if (!blocked(cat.p.x, nz, cat.p.y)) cat.p.z = nz; else if (A && A.push(cat.p.x, nz, cat.p.y, 0, vz * dt) && !blocked(cat.p.x, nz, cat.p.y)) cat.p.z = nz; else if (A) A.climb(cat.p.x, nz, cat.p.y);
   const g = groundAt(cat.p.x, cat.p.z, cat.p.y);
   cat.coyote = cat.ground ? 0.12 : cat.coyote - dt;
+  if (A && A.swimming()) input.jump = false;
   if (input.jump && cat.coyote > 0) { cat.vy = 8.4; cat.ground = false; cat.coyote = 0; Sound.jump(); }
   else if (input.jump && !cat.ground && X.jumpAir()) { cat.vy = Math.max(cat.vy + 4, 8); Sound.jump(); }
   input.jump = false;
-  if (cat.p.y > g + 0.01 || cat.vy > 0) { cat.vy -= 22 * dt; cat.p.y += cat.vy * dt; cat.ground = false; if (cat.p.y <= g) { cat.p.y = g; cat.vy = 0; cat.ground = true; } }
+  if (cat.p.y > g + 0.01 || cat.vy > 0) { cat.vy -= 22 * dt; if (A) cat.vy = A.glide(cat.vy); cat.p.y += cat.vy * dt; cat.ground = false; if (cat.p.y <= g) { cat.p.y = g; cat.vy = 0; cat.ground = true; } }
   else { cat.p.y = g; cat.vy = 0; cat.ground = true; }
   if (blocked(cat.p.x, cat.p.z, cat.p.y)) cat.p.y += 0.05; // nunca atascado dentro de algo
   if (cat.ground) X.landed();
+  if (A) A.move(dt);
   // la cámara se recoloca detrás del gato poco a poco cuando anda (más fácil de jugar)
   if (m > 0.08 && camId === null) { camIdle += dt; if (camIdle > 0.6) { let d = cat.yaw - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * dt * 0.9 * m; } } else if (m <= 0.08) camIdle = 0;
 }
@@ -253,8 +271,9 @@ function placeSun(x, z) { sun.position.set(x + envCur.sunPos[0], envCur.sunPos[1
 function startMission(i) {
   runId++; mi = i; si = -1; dogOn = false; dialogCb = null; clearQuestItems();
   $('dialog').classList.remove('on'); clearInterval(typing); typing = null; focusNpc = null; focusYaw = null; starLook = 0;
-  for (const n of Object.values(npcs)) { n.mode = 'idle'; n.lie = false; }
-  if (i >= MISSIONS.length) { freeRoam(); return; }
+  for (const n of Object.values(npcs)) { n.mode = 'idle'; n.lie = false; n.extSp = 0; }
+  if (A) A.onMission();
+  if (i >= MISSIONS.length) { hubRoam(); return; }
   save.mi = i; save.mid = MISSIONS[i].id; persist();
   $('mTitle').textContent = MISSIONS[i].title; $('mObj').textContent = '';
   Sound.mood(MISSIONS[i].mood);
@@ -267,7 +286,7 @@ function nextStep() {
   const s = step;
   switch (s.type) {
     case 'env': setEnv(s.time, s.rain); return nextStep();
-    case 'place': for (const [id, n] of Object.entries(npcs)) { const p = s.npcs[id]; n.obj.visible = !!p; if (p) { n.p.set(p[0], 0, p[1]); n.mode = 'idle'; n.obj.position.copy(n.p); } } return nextStep();
+    case 'place': for (const [id, n] of Object.entries(npcs)) { const p = s.npcs[id]; n.obj.visible = !!p; if (p) { n.p.set(p[0], p[2] || 0, p[1]); n.mode = 'idle'; n.obj.position.copy(n.p); } } return nextStep();
     case 'cat': cat.p.set(s.pos[0], 0, s.pos[1]); cat.vy = 0; return nextStep();
     case 'dog': dogOn = s.on; if (s.on) X.cancel(); Sound.mood(s.on ? 'tense' : MISSIONS[mi].mood); return nextStep();
     case 'toast': toast(s.text); return nextStep();
@@ -278,18 +297,21 @@ function nextStep() {
     case 'end': showEnd(); return;
     case 'collect': for (const it of s.items) questItems.push(makeQuestItem(s.kind, it[0], it[1], it[2])); setObjective(s.text + ` (0/${s.items.length})`); state = 'play'; return;
     case 'follow': { const n = npcs[s.npc]; n.mode = 'path'; n.path = s.path.slice(); setObjective(s.text); state = 'play'; return; }
-    default: setObjective(s.text); state = 'play';
+    default: if (A && A.step(s)) return; setObjective(s.text); state = 'play';
   }
 }
+function setObjectiveQuiet(t) { const o = $('mObj'); if (o.textContent !== t) o.textContent = t; }
 function setObjective(t) { $('mObj').textContent = t; const m = $('mission'); m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash'); }
 function targetPos() {
-  if (!step || state !== 'play') return null;
+  if (state !== 'play') return null;
+  if (!step) return A ? A.target() : null;
   const s = step;
   if (s.type === 'goto') return [s.pos[0], s.pos[1]];
+  if (s.type === 'lair') return A ? A.target() : null;
   if (s.type === 'talk' || s.type === 'follow') { const n = npcs[s.npc]; return [n.p.x, n.p.z]; }
   if (s.type === 'escort') { const n = npcs[s.npc]; return n.mode === 'follow' ? s.to : [n.p.x, n.p.z]; }
   if (s.type === 'collect') { let best = null, bd = 1e9; for (const q of questItems) if (!q.got) { const d = Math.hypot(q.x - cat.p.x, q.z - cat.p.z); if (d < bd) { bd = d; best = [q.x, q.z, q.y]; } } return best; }
-  return null;
+  return A ? A.target() : null;
 }
 function checkStep() {
   const s = step; if (!s || state !== 'play') return;
@@ -319,7 +341,8 @@ function updateNpcs(dt) {
     const go = (x, z, speed) => { const dx = x - n.p.x, dz = z - n.p.z, d = Math.hypot(dx, dz); if (d < 0.05) return d; const st = Math.min(d, speed * dt); n.p.x += dx / d * st; n.p.z += dz / d * st; turn(Math.atan2(dx, dz)); sp = speed; return d; };
     const lookCat = () => turn(Math.atan2(cat.p.x - n.p.x, cat.p.z - n.p.z));
     const inDialog = state === 'dialog' || state === 'card';
-    if (inDialog) { if (focusNpc === n || toCat < 6) lookCat(); }
+    if (n.mode === 'ext') sp = n.extSp || 0;
+    else if (inDialog) { if (focusNpc === n || toCat < 6) lookCat(); }
     else if (n.mode === 'path') {
       if (toCat > 9) lookCat();
       else { const t = n.path[0]; if (go(t[0], t[1], n.bird ? 5.5 : 3.4) < 0.3) { n.path.shift(); if (!n.path.length) n.mode = 'idle'; } }
@@ -338,7 +361,7 @@ function updateNpcs(dt) {
     const atBench = n.id === 'lucia' && Math.hypot(n.p.x - P.bench[0], n.p.z - P.bench[1]) < 0.6;
     if (atBench) n.yaw = 0;
     n.obj.position.copy(n.p); n.obj.rotation.y = n.yaw;
-    if (n.bird) { const tt = performance.now() / 1000; n.obj.position.y = sp > 0 ? 1.4 + Math.sin(tt * 4) * 0.25 : 0; n.obj.userData.wings.forEach((w, i) => w.rotation.z = sp > 0 ? Math.sin(tt * 22) * 0.9 * (i ? 1 : -1) : 0); continue; }
+    if (n.bird) { const tt = performance.now() / 1000; n.obj.position.y = n.p.y + (sp > 0 ? (n.mode === 'ext' ? 0.3 : 1.4) + Math.sin(tt * 4) * 0.25 : 0); n.obj.userData.wings.forEach((w, i) => w.rotation.z = sp > 0 ? Math.sin(tt * 22) * 0.9 * (i ? 1 : -1) : 0); continue; }
     animate(n.obj, dt, sp, {
       sit: atBench || (n.id === 'bigotes' && curId() === 'adios' && !n.lie), lie: n.lie,
       sad: n.id === 'luna' && curId() === 'luna' && n.mode !== 'follow' && si < 6,
@@ -348,7 +371,7 @@ function updateNpcs(dt) {
   }
 }
 function caught() {
-  cat.hurt = 2; Sound.meow(0.6); toast('¡Bruto te ha pillado! Prueba por otro lado 🐶');
+  cat.hurt = 2; Sound.meow(0.6); toast('¡Bruto te ha pillado! Prueba por otro lado 🐶'); if (A) A.loseLife();
   fadeOut(() => { cat.p.set(36, 0, -9); cat.vy = 0; npcs.bruto.p.set(P.yard[0], 0, P.yard[1]); });
 }
 
@@ -392,7 +415,7 @@ function updateAmbient(dt) {
 }
 
 function meow() {
-  if (state !== 'play') return; Sound.meow(1); X.onMeow();
+  if (state !== 'play') return; Sound.meow(1); X.onMeow(); if (A) A.onMeow();
   for (const p of pigeons) if (p.fly <= 0 && Math.hypot(cat.p.x - p.obj.position.x, cat.p.z - p.obj.position.z) < 9) { p.fly = 9; p.vy = 4; p.dir = Math.random() * 6.28; }
   const near = walkers.find(w => w.obj.position.distanceTo(cat.p) < 6 && w.talk <= 0);
   if (near) { near.talk = 6; toast(['¡Ay, qué gatito más mono!', '¡Hola, bonito!', '¡Qué naranja eres!', 'Pobrecito, ¿tendrás hambre?', '¡Mira, mamá, un gato!'][Math.floor(Math.random() * 5)]); }
@@ -434,13 +457,20 @@ let toastT = null;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600); }
 function bubble(t) { const b = $('bubble'); b.textContent = t; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 900); }
 function showEnd() { state = 'end'; save.done = true; persist(); $('endFish').textContent = `Pescaditos encontrados: ${save.fish.length}/40`; $('end').classList.add('on'); Sound.mood('joy'); }
+function hubRoam() {
+  mi = MISSIONS.length; step = null; state = 'play'; setEnv('day', false); save.mi = mi; save.mid = 'hub'; save.done = true; persist();
+  const show = { lucia: [104, -94], mama: [102, -93], papa: [107, -93], bruto: P.yard, luna: [-34, -28], mluna: [-32, -30], ...HUB_NPCS };
+  for (const [id, n] of Object.entries(npcs)) { const p = show[id]; n.obj.visible = !!p; n.mode = 'idle'; n.extSp = 0; if (p) { n.p.set(p[0], p[2] || 0, p[1]); n.obj.position.copy(n.p); } }
+  $('mTitle').textContent = 'Cookie, el héroe del barrio 🦸'; $('mObj').textContent = '📔 Sigue la flecha o abre tu Diario'; Sound.mood('joy');
+  if (A) A.onHub();
+}
 function freeRoam() {
   mi = MISSIONS.length; step = null; state = 'play'; setEnv('day', false); save.mi = mi; save.mid = 'free'; persist();
   for (const [id, n] of Object.entries(npcs)) { n.obj.visible = ['lucia', 'mama', 'papa', 'bruto', 'luna', 'mluna'].includes(id); n.mode = 'idle'; }
   npcs.lucia.p.set(104, 0, -94); npcs.mama.p.set(102, 0, -93); npcs.papa.p.set(107, 0, -93); npcs.bruto.p.set(P.yard[0], 0, P.yard[1]); npcs.luna.p.set(-34, 0, -28); npcs.mluna.p.set(-32, 0, -30);
   $('mTitle').textContent = 'Modo libre: Cookie ya tiene hogar 🏡'; $('mObj').textContent = 'Explora la ciudad y encuentra todos los pescaditos'; Sound.mood('joy');
 }
-$('endFree').onclick = () => { $('end').classList.remove('on'); freeRoam(); };
+$('endFree').onclick = () => { $('end').classList.remove('on'); state = 'play'; startMission(MI('a2_inicio')); };
 $('endNew').onclick = () => { $('end').classList.remove('on'); askNew(() => { $('end').classList.add('on'); }); };
 
 // ---------- menú ----------
@@ -448,7 +478,7 @@ function hideTitle() { $('title').classList.remove('on'); $('hud').classList.add
 function newGame() {
   // partida desde cero: se borra todo el progreso (historia, pescaditos, golosinas, ropa, rescates); solo se respeta el ajuste de sonido
   const snd = save.sound; save = DEFAULT_SAVE(); save.sound = snd; try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
-  X.reset(); $('end').classList.remove('on'); $('pause').classList.remove('on');
+  X.reset(); if (A) A.reset(); $('end').classList.remove('on'); $('pause').classList.remove('on');
   cookie.userData.bell.visible = false; npcs.bigotes.lie = false; applyFish(); setEnv('day', false);
   cat.p.set(P.start[0], 0, P.start[1]); cat.vy = 0; cat.speed = 0; cat.yaw = Math.PI; camYaw = Math.PI; camPos.set(cat.p.x, 6, cat.p.z + 8);
   state = 'play'; hideTitle(); $('btnCont').style.display = ''; startMission(0);
@@ -460,8 +490,8 @@ function askNew(onNo) {
   $('askYes').onclick = () => { Sound.unlock(); $('ask').classList.remove('on'); newGame(); };
   $('askNo').onclick = () => { Sound.blip(); $('ask').classList.remove('on'); if (onNo) onNo(); };
 }
-function continueGame() { hideTitle(); applyFish(); const sm = savedMission(); cookie.userData.bell.visible = save.bell || sm > MI('adios'); state = 'play'; if (save.pos) cat.p.set(...save.pos); else cat.p.set(P.start[0], 0, P.start[1]); camPos.set(cat.p.x, 6, cat.p.z - 8); camYaw = 0; startMission(sm); }
-function savedMission() { if (save.mid === 'free') return MISSIONS.length; if (save.mid && MI(save.mid) >= 0) return MI(save.mid); const old = OLD_IDS[save.mi]; return old ? MI(old) : (save.mi >= OLD_IDS.length ? MISSIONS.length : 0); }
+function continueGame() { hideTitle(); applyFish(); if (A) A.refresh(); const sm = savedMission(); cookie.userData.bell.visible = save.bell || sm > MI('adios'); state = 'play'; if (save.pos) cat.p.set(...save.pos); else cat.p.set(P.start[0], 0, P.start[1]); camPos.set(cat.p.x, 6, cat.p.z - 8); camYaw = 0; startMission(sm); }
+function savedMission() { if (save.mid === 'free') return MI('a2_inicio'); if (save.mid === 'hub') return MISSIONS.length; if (save.mid && MI(save.mid) >= 0) return MI(save.mid); const old = OLD_IDS[save.mi]; return old ? MI(old) : (save.mi >= OLD_IDS.length ? MISSIONS.length : 0); }
 $('btnNew').onclick = () => { Sound.unlock(); askNew(); };
 $('btnCont').onclick = () => { Sound.unlock(); continueGame(); };
 if (save.mi > 0 || save.done || save.mid) $('btnCont').style.display = '';
@@ -485,8 +515,10 @@ const G = {
   scene, cat, cookie, Sound, mat, makeHuman, makeCat, makeDog, animate, makeQuestItem, burst, toast, persist,
   save: () => save, mi: () => mi, mid: () => save.mid, MI, state: () => state, setState: v => { state = v; }, camYaw: () => camYaw, dogOn: () => dogOn,
   stepType: () => step && step.type, SPEAKERS, talkers: {}, npcs, fishes, isFree: (x, z) => !blocked(x, z, 0), trees: world.trees, startDialog,
+  COL, nextStep, setObjective, setObjectiveQuiet, setEnv, input, MISSIONS, nMissions: () => MISSIONS.length, onMeet: id => { if (A) A.onMeet(id); },
 };
 X = initExtras(G);
+A = initAct2(G, X, W2);
 
 // ---------- bucle ----------
 let last = performance.now(), frames = 0, fpsT = 0, fps = 60, titleA = 0;
@@ -498,6 +530,7 @@ function loop(now) {
   world.grass.uniforms.uTime.value = now / 1000;
   if (state === 'pause') return;
   updateEnv(dt);
+  if (A) A.post(dt);
   if (state === 'title') {
     titleA += dt * 0.08;
     cookie.position.set(0, 0.8, 4); cookie.rotation.y = Math.sin(titleA * 2) * 0.6; animate(cookie, dt, 0, { sit: true, happy: true });
@@ -505,11 +538,11 @@ function loop(now) {
     updateAmbient(dt); renderer.render(scene, camera); return;
   }
   if (state === 'play') { moveCat(dt); checkStep(); } else cat.speed *= 0.8;
-  cookie.position.copy(cat.p); cookie.rotation.y = cat.yaw;
+  cookie.position.copy(cat.p); cookie.position.y += A.visY(); cookie.rotation.y = cat.yaw;
   const sad = mi < MISSIONS.length && MISSIONS[mi].mood === 'sad' && !(mi === 0 && si >= 8);
   animate(cookie, dt, state === 'play' ? cat.speed : 0, { air: !cat.ground, sad, happy: state === 'card', sit: state === 'dialog' || state === 'card' });
   updateNpcs(dt); updateAmbient(dt); updateParts(dt);
-  if (state === 'play' || state === 'dialog' || state === 'ward') X.update(dt);
+  if (state === 'play' || state === 'dialog' || state === 'ward') { X.update(dt); A.update(dt); }
   let focus = null;
   if (state === 'dialog' && focusNpc) focus = tv.set((cat.p.x + focusNpc.p.x) / 2, 1.2, (cat.p.z + focusNpc.p.z) / 2);
   else if (state === 'dialog' || state === 'card') focus = tv.set(cat.p.x, cat.p.y + 0.9, cat.p.z);
@@ -526,5 +559,5 @@ $('loading').remove();
 window.__cookie = {
   get state() { return { state, mi, si, step: step && step.type, cat: [cat.p.x, cat.p.y, cat.p.z], fish: save.fish.length, fps, npcs: Object.fromEntries(Object.entries(npcs).map(([k, n]) => [k, { vis: n.obj.visible, p: [n.p.x, n.p.z], mode: n.mode }])), target: targetPos(), quest: questItems.map(q => [q.x, q.z, q.y, q.got]), escortNpc: step && step.npc, mid: curId() }; },
   teleport(x, z, y = 0) { cat.p.set(x, y, z); cat.vy = 0; },
-  next: () => nextLine(), input, extras: X, askNew, sound: Sound, setState: v => { state = v; }, newGame, startMission, missionIndex: MI, isFree: (x, z) => !blocked(x, z, 0), save: () => save, setYaw: v => { camYaw = v; },
+  next: () => nextLine(), input, COL, extras: X, act2: A, missions: () => MISSIONS.length, askNew, sound: Sound, setState: v => { state = v; }, newGame, startMission, missionIndex: MI, isFree: (x, z) => !blocked(x, z, 0), save: () => save, setYaw: v => { camYaw = v; },
 };

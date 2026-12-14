@@ -1,5 +1,5 @@
 """Partida completa automatizada (Chrome headless + Playwright).
-Recorre las 13 misiones usando el gancho window.__cookie, comprueba que no hay errores JS
+Recorre las 13 misiones del Acto 1 y las 12 del Acto 2 (guaridas resueltas con el gancho) usando el gancho window.__cookie, comprueba que no hay errores JS
 y guarda capturas en build/test-results/. Uso: python tests/playthrough.py"""
 from pathlib import Path
 import threading, http.server, functools, json, sys, time
@@ -28,16 +28,20 @@ with sync_playwright() as p:
     assert page.evaluate('!!window.__cookie'), errors
     page.wait_for_timeout(1500); page.screenshot(path=str(OUT / '00-title.png'))
     page.click('#btnNew')
-    shots = set(); t0 = time.time(); last = None; stuck = 0
-    while time.time() - t0 < 1500:
+    shots = set(); t0 = time.time(); last = None; stuck = 0; phase = 1
+    while time.time() - t0 < 3000:
         s = st(page)
         key = (s['mi'], s['si'], s['state'])
         tag = f"{s['mi']:02d}-{s['si']:02d}-{s['state']}-{s['step']}"
         if key != last: print(tag, [round(v, 1) for v in s['cat']], flush=True); last = key; stuck = 0
         else: stuck += 1
         if stuck > (600 if s['step'] in ('follow', 'escort') else 120): raise SystemExit('ATASCADO en ' + tag + ' ' + json.dumps(s))
-        if s['state'] == 'end':
-            page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'zz-end.png')); break
+        if phase == 1 and s['state'] == 'end':
+            page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'zz-end.png')); end1 = True
+            print('ACTO 1 FIN', json.dumps({k: s[k] for k in ('state', 'mi', 'fish', 'fps')}))
+            page.click('#endFree'); page.wait_for_timeout(500); phase = 2; continue
+        if phase == 2 and s['state'] == 'play' and page.evaluate('window.__cookie.save().mid') == 'hub':
+            page.wait_for_timeout(800); page.screenshot(path=str(OUT / 'zz-hub.png')); break
         if s['state'] == 'dialog':
             if ('d', s['mi'], s['si']) not in shots:
                 shots.add(('d', s['mi'], s['si'])); page.wait_for_timeout(900); page.screenshot(path=str(OUT / f'{tag}.png'))
@@ -50,7 +54,9 @@ with sync_playwright() as p:
             if ('p', s['mi'], s['si']) not in shots:
                 shots.add(('p', s['mi'], s['si'])); page.wait_for_timeout(700); page.screenshot(path=str(OUT / f'{tag}.png'))
             stp = s['step']; tg = s['target']
-            if stp == 'collect':
+            if stp == 'lair' and page.evaluate('window.__cookie.act2.lair()'):
+                page.evaluate('window.__cookie.act2.solveLair()')
+            elif stp == 'collect':
                 q = next(q for q in s['quest'] if not q[3]); page.evaluate(f'window.__cookie.teleport({q[0]},{q[1]},{q[2]})')
             elif stp == 'escort':
                 if s['npcs'][s['escortNpc']]['mode'] != 'follow': page.evaluate(f"window.__cookie.teleport({tg[0]+1.5},{tg[1]})")
@@ -60,9 +66,9 @@ with sync_playwright() as p:
                 page.evaluate(f"window.__cookie.teleport({tg[0]+1.2},{tg[1]+0.5})")
             page.wait_for_timeout(300); continue
         page.wait_for_timeout(200)
-    s = st(page); print('FINAL', json.dumps({k: s[k] for k in ('state', 'mi', 'fish', 'fps')}))
-    # modo libre + movimiento real con el joystick táctil
-    page.click('#endFree'); page.wait_for_timeout(500)
+    s = st(page); hub = page.evaluate('window.__cookie.save().mid') == 'hub'
+    print('FINAL', json.dumps({k: s[k] for k in ('state', 'mi', 'fish', 'fps')}), 'hub', hub, 'pct', page.evaluate('window.__cookie.act2.pct()'))
+    # plaza + movimiento real con el joystick táctil
     before = st(page)['cat']
     page.mouse.move(150, 300); page.mouse.down(); page.mouse.move(150, 240, steps=5); page.wait_for_timeout(1500); page.mouse.up()
     after = st(page)['cat']
@@ -70,5 +76,5 @@ with sync_playwright() as p:
     print('joystick moved', round(moved, 2)); page.screenshot(path=str(OUT / 'zz-free.png'))
     b.close()
 print('ERRORS', errors)
-assert s['state'] == 'end' and not errors and moved > 0.5, 'FALLO'
+assert phase == 2 and hub and not errors and moved > 0.5, 'FALLO'
 print('OK')

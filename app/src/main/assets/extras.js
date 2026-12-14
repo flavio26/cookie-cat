@@ -114,6 +114,7 @@ export function initExtras(G) {
   const nextQuest = n => (n.d.quests || []).find(id => !S().quests[id]);
   const sideAllowed = () => G.state() === 'play' && after('bigotes') && !G.dogOn() && !['escort', 'follow'].includes(G.stepType());
   function meet(n) {
+    if (G.onMeet) G.onMeet(n.d.id);
     const x = S();
     if (giftReady(n)) {
       const g = n.d.gift;

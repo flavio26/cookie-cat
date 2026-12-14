@@ -71,6 +71,15 @@ button{font:inherit;cursor:pointer;border:0}
 #btnWard{position:absolute;right:max(12px,env(safe-area-inset-right));top:58px;width:50px;height:44px;border-radius:12px;background:rgba(20,16,40,.6);color:#fff;font-size:22px}
 #side{position:absolute;left:max(12px,env(safe-area-inset-left));top:86px;max-width:44vw;display:none;align-items:center;gap:8px;background:rgba(10,40,60,.68);border-left:5px solid #4cc9f0;border-radius:14px;padding:6px 12px;font-size:14px}
 #side.on{display:flex}
+#side2{position:absolute;left:max(12px,env(safe-area-inset-left));top:140px;max-width:44vw;display:none;align-items:center;gap:8px;background:rgba(15,50,30,.7);border-left:5px solid #80ed99;border-radius:14px;padding:6px 12px;font-size:14px}
+#side2.on{display:flex}
+#s2Arrow{font-size:22px;color:#80ed99;width:26px;text-align:center}
+#s2Title{font-weight:bold}
+#s2Text{opacity:.92;font-size:13px}
+#btnDiary{position:absolute;right:max(12px,env(safe-area-inset-right));top:108px;width:50px;height:44px;border-radius:12px;background:rgba(20,16,40,.6);color:#fff;font-size:22px}
+#lives{position:absolute;right:76px;top:96px;background:rgba(60,10,25,.6);padding:5px 12px;border-radius:999px;font-size:15px;font-weight:bold}
+#lives.pop{animation:pop .5s}
+#pct{margin-top:10px;font-size:18px;font-weight:bold;color:#ffd166;text-shadow:0 2px 6px rgba(0,0,0,.5)}
 #side.sos{border-left-color:#ff4d6d;background:rgba(70,10,25,.68);animation:sos 1.6s infinite}
 @keyframes sos{50%{box-shadow:0 0 0 3px #ff4d6d88}}
 #sArrow{font-size:22px;color:#4cc9f0;width:26px;text-align:center}
